@@ -105,7 +105,7 @@ async function downloadPng() {
 
 <template>
   <main class="page">
-    <h1 class="page-title">④ ดูตารางสอน</h1>
+    <h1 class="page-title">ดูตารางสอน</h1>
     <p class="page-lead">เลือกมุมมองและรายการที่ต้องการดู</p>
 
     <section v-if="!scheduleId" class="empty mt-6">

@@ -82,9 +82,9 @@ async function saveAndGo() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-6 md:p-10">
-    <h1 class="text-2xl font-bold text-primary-700">② ตรวจสอบและแก้ไขข้อมูล</h1>
-    <p class="mt-1 text-slate-500">ตรวจสอบไฟล์ที่อัปโหลด แก้ไขจุดที่มีปัญหา แล้วบันทึกเป็นชุดข้อมูลเพื่อใช้จัดตาราง</p>
+  <main class="page">
+    <h1 class="page-title">ตรวจสอบและแก้ไขข้อมูล</h1>
+    <p class="page-lead">ตรวจสอบไฟล์ที่อัปโหลด แก้ไขจุดที่มีปัญหา แล้วบันทึกเป็นชุดข้อมูลเพื่อใช้จัดตาราง</p>
 
     <!-- สถานะ -->
     <section class="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5" :class="card.cls" aria-live="polite">
@@ -100,33 +100,33 @@ async function saveAndGo() {
       </button>
     </section>
 
-    <p v-if="ds.sysError" role="alert" class="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-err">{{ ds.sysError }}</p>
+    <p v-if="ds.sysError" role="alert" class="alert tone-err mt-4">{{ ds.sysError }}</p>
 
     <!-- ตัวเลขสรุป -->
     <section class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-      <div class="product-card">
-        <p class="text-sm text-slate-500">ไฟล์พร้อมใช้งาน</p>
-        <p class="text-2xl font-bold tabular-nums">{{ ds.loaded }} / 7</p>
+      <div class="stat">
+        <p class="stat-label">ไฟล์พร้อมใช้งาน</p>
+        <p class="stat-value">{{ ds.loaded }} / 7</p>
         <p class="text-xs text-slate-500">{{ ds.missing.length ? `ยังขาด ${ds.missing.length} ไฟล์` : 'ครบทุกไฟล์แล้ว' }}</p>
       </div>
-      <div class="product-card">
-        <p class="text-sm text-slate-500">รายการลงทะเบียน</p>
-        <p class="text-2xl font-bold tabular-nums">{{ ds.items.find((i) => i.type === 'register')?.rows.length ?? 0 }}</p>
+      <div class="stat">
+        <p class="stat-label">รายการลงทะเบียน</p>
+        <p class="stat-value">{{ ds.items.find((i) => i.type === 'register')?.rows.length ?? 0 }}</p>
         <p class="text-xs text-slate-500">{{ periods === null ? '—' : `รวม ${periods} คาบต่อสัปดาห์` }}</p>
       </div>
-      <div class="product-card" :class="ds.errorCount ? '!border-red-200 !bg-red-50' : ''">
-        <p class="text-sm text-slate-500">ข้อผิดพลาด</p>
-        <p class="text-2xl font-bold tabular-nums" :class="ds.errorCount ? 'text-err' : ''">{{ ds.errorCount }}</p>
+      <div class="stat" :class="ds.errorCount ? '!border-red-200 !bg-red-50' : ''">
+        <p class="stat-label">ข้อผิดพลาด</p>
+        <p class="stat-value" :class="ds.errorCount ? 'text-err' : ''">{{ ds.errorCount }}</p>
       </div>
-      <div class="product-card" :class="ds.warnCount ? '!border-amber-200 !bg-amber-50' : ''">
-        <p class="text-sm text-slate-500">คำเตือน</p>
-        <p class="text-2xl font-bold tabular-nums" :class="ds.warnCount ? 'text-warn' : ''">{{ ds.warnCount }}</p>
+      <div class="stat" :class="ds.warnCount ? '!border-amber-200 !bg-amber-50' : ''">
+        <p class="stat-label">คำเตือน</p>
+        <p class="stat-value" :class="ds.warnCount ? 'text-warn' : ''">{{ ds.warnCount }}</p>
       </div>
     </section>
 
     <!-- ตั้งชื่อชุดข้อมูล -->
     <section v-if="ds.state === 'passed'" class="product-card mt-6">
-      <h2 class="font-semibold">ตั้งชื่อชุดข้อมูลเพื่อไปต่อ</h2>
+      <h2 class="section-title">ตั้งชื่อชุดข้อมูลเพื่อไปต่อ</h2>
       <div class="mt-3 flex flex-wrap items-start gap-3">
         <div class="min-w-64 flex-1">
           <input v-model="name" maxlength="80" class="field !mt-0" aria-label="ชื่อชุดข้อมูล" @keydown.enter.prevent="saveAndGo" />
@@ -141,7 +141,7 @@ async function saveAndGo() {
 
     <!-- ผลตรวจสอบ -->
     <section class="product-card mt-6">
-      <h2 class="font-semibold">ผลตรวจสอบล่าสุด <span class="tabular-nums text-slate-500">({{ ds.issues.length }})</span></h2>
+      <h2 class="section-title">ผลตรวจสอบล่าสุด <span class="tabular-nums text-slate-500">({{ ds.issues.length }})</span></h2>
       <p v-if="ds.state === 'pending'" class="mt-2 text-sm text-warn">แสดงผลจากการตรวจครั้งล่าสุด กรุณาตรวจใหม่หลังแก้ไข</p>
       <div v-if="ds.issues.length" class="mt-3 flex flex-wrap gap-3">
         <select v-model="level" class="field !mt-0 !w-auto" aria-label="ระดับ">
@@ -154,9 +154,9 @@ async function saveAndGo() {
         </select>
         <input v-model="q" type="search" placeholder="ค้นหาปัญหา" aria-label="ค้นหาปัญหา" class="field !mt-0 !w-56" />
       </div>
-      <div v-if="filtered.length" class="mt-3 max-h-96 overflow-auto rounded-lg border border-slate-200">
-        <table class="min-w-full text-sm">
-          <thead class="sticky top-0 bg-slate-100 text-left">
+      <div v-if="filtered.length" class="table-wrap mt-3 max-h-96">
+        <table class="data-table">
+          <thead>
             <tr><th class="px-3 py-2">ไฟล์ / แถว</th><th class="px-3 py-2">คอลัมน์</th><th class="px-3 py-2">ปัญหา</th><th class="px-3 py-2">จัดการ</th></tr>
           </thead>
           <tbody>
@@ -165,8 +165,8 @@ async function saveAndGo() {
               <td class="px-3 py-2">{{ i.column }}</td>
               <td class="px-3 py-2">{{ i.message }}</td>
               <td class="px-3 py-2 whitespace-nowrap">
-                <button v-if="ds.items.some((x) => x.type === i.file)" class="text-primary-700 underline" @click="goToIssue(i)">ไปที่ช่อง</button>
-                <RouterLink v-else to="/upload" class="text-primary-700 underline">อัปโหลดไฟล์</RouterLink>
+                <button v-if="ds.items.some((x) => x.type === i.file)" class="link" @click="goToIssue(i)">ไปที่ช่อง</button>
+                <RouterLink v-else to="/upload" class="link">อัปโหลดไฟล์</RouterLink>
               </td>
             </tr>
           </tbody>
@@ -193,9 +193,9 @@ async function saveAndGo() {
     <!-- รายงานล้างข้อมูล -->
     <details class="product-card mt-6">
       <summary class="cursor-pointer font-semibold">รายงานการล้างข้อมูล <span class="tabular-nums text-slate-500">({{ ds.cleansing.length }})</span></summary>
-      <div v-if="ds.cleansing.length" class="mt-3 max-h-64 overflow-auto rounded-lg border border-slate-200">
-        <table class="min-w-full text-sm">
-          <thead class="sticky top-0 bg-slate-100 text-left">
+      <div v-if="ds.cleansing.length" class="table-wrap mt-3 max-h-64">
+        <table class="data-table">
+          <thead>
             <tr><th class="px-3 py-2">ไฟล์ : แถว / คอลัมน์</th><th class="px-3 py-2">การทำ</th><th class="px-3 py-2">ที่มา</th></tr>
           </thead>
           <tbody>
@@ -211,7 +211,7 @@ async function saveAndGo() {
     </details>
 
     <div class="mt-8">
-      <RouterLink to="/upload" class="inline-flex min-h-11 items-center gap-1 text-primary-700 hover:underline">
+      <RouterLink to="/upload" class="link inline-flex min-h-11 items-center gap-1">
         <ArrowLeft :size="16" aria-hidden="true" />กลับไปอัปโหลด
       </RouterLink>
     </div>

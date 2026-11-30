@@ -26,29 +26,29 @@ const onPick = (e) => { onFiles(e.target.files); e.target.value = '' }
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-6 md:p-10">
-    <h1 class="text-2xl font-bold text-primary-700">① อัปโหลดไฟล์ข้อมูล</h1>
-    <p class="mt-1 text-slate-500">โยนไฟล์ทั้งหมดพร้อมกันได้ ระบบอ่านจากเนื้อหาไฟล์ ไม่ต้องตั้งชื่อไฟล์ให้ตรง</p>
+  <main class="page">
+    <h1 class="page-title">อัปโหลดไฟล์ข้อมูล</h1>
+    <p class="page-lead">โยนไฟล์ทั้งหมดพร้อมกันได้ ระบบอ่านจากเนื้อหาไฟล์ ไม่ต้องตั้งชื่อไฟล์ให้ตรง</p>
 
     <label
-      class="mt-6 flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-primary-700"
-      :class="dragging ? 'border-primary-500 bg-primary-50' : 'border-slate-300 hover:border-primary-500 hover:bg-primary-50/50'"
+      class="mt-6 flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-6 py-14 text-center transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-primary-700"
+      :class="dragging ? 'border-primary-500 bg-primary-50' : 'border-primary-700/30 bg-white hover:border-primary-600 hover:bg-primary-50'"
       @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop">
-      <UploadCloud :size="32" :stroke-width="1.75" class="text-primary-600" aria-hidden="true" />
-      <span class="font-semibold text-primary-700">{{ busy ? 'กำลังอ่านไฟล์…' : 'ลากไฟล์มาวาง หรือกดเพื่อเลือกไฟล์' }}</span>
+      <span class="grid size-14 place-items-center rounded-2xl bg-primary-700 text-white"><UploadCloud :size="28" :stroke-width="1.75" aria-hidden="true" /></span>
+      <span class="mt-2 text-lg font-semibold text-primary-900">{{ busy ? 'กำลังอ่านไฟล์…' : 'ลากไฟล์มาวาง หรือกดเพื่อเลือกไฟล์' }}</span>
       <span class="text-sm text-slate-500">รองรับ .csv และ .xlsx (ไฟล์ละไม่เกิน 20 MB)</span>
       <input type="file" multiple accept=".csv,.xlsx,.xls" class="sr-only" @change="onPick" />
     </label>
 
-    <div v-if="ds.errors.length" role="alert" class="mt-4 space-y-1 rounded-lg bg-red-50 p-3 text-sm text-err">
+    <div v-if="ds.errors.length" role="alert" class="alert tone-err mt-4 flex-col">
       <p v-for="(e, i) in ds.errors" :key="i">{{ e }}</p>
     </div>
 
     <section class="product-card mt-6" aria-live="polite">
-      <h2 class="font-semibold">ไฟล์ที่ต้องมี <span class="tabular-nums text-slate-500">({{ ds.loaded }} / 7)</span></h2>
+      <h2 class="section-title">ไฟล์ที่ต้องมี <span class="tabular-nums text-slate-500">({{ ds.loaded }} / 7)</span></h2>
       <ul class="mt-3 grid gap-2 sm:grid-cols-2 md:grid-cols-4">
-        <li v-for="t in TYPES" :key="t" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm"
-          :class="ds.counts[t] === 1 ? 'bg-green-50 text-ok' : ds.counts[t] > 1 ? 'bg-amber-50 text-warn' : 'bg-slate-100 text-slate-500'">
+        <li v-for="t in TYPES" :key="t" class="flex items-center gap-2 rounded-xl border px-3 py-3 text-sm"
+          :class="ds.counts[t] === 1 ? 'tone-ok' : ds.counts[t] > 1 ? 'tone-warn' : 'border-dashed border-slate-300 text-slate-600'">
           <Check v-if="ds.counts[t] === 1" :size="16" :stroke-width="2.5" aria-label="ครบแล้ว" />
           <TriangleAlert v-else-if="ds.counts[t] > 1" :size="16" aria-label="มีซ้ำ" />
           <Circle v-else :size="16" aria-label="ยังไม่มี" />
@@ -94,7 +94,7 @@ const onPick = (e) => { onFiles(e.target.files); e.target.value = '' }
     </section>
 
     <div class="mt-8 flex items-center justify-between">
-      <RouterLink to="/" class="inline-flex min-h-11 items-center gap-1 text-primary-700 hover:underline">
+      <RouterLink to="/" class="link inline-flex min-h-11 items-center gap-1">
         <ArrowLeft :size="16" aria-hidden="true" />กลับ
       </RouterLink>
       <button class="product-button" :disabled="!ds.ready || busy" @click="router.push('/validate')">

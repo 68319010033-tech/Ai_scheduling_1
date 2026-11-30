@@ -29,9 +29,9 @@ async function run() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-6 md:p-10">
-    <h1 class="text-2xl font-bold text-primary-700">③ จัดตารางสอน</h1>
-    <p class="mt-1 text-slate-500">เลือกเงื่อนไขที่ต้องการ แล้วกดจัดตาราง ระบบจะหยุดที่ตารางแรกที่ผ่านทุกเงื่อนไขที่เปิดไว้</p>
+  <main class="page">
+    <h1 class="page-title">จัดตารางสอน</h1>
+    <p class="page-lead">เลือกเงื่อนไขที่ต้องการ แล้วกดจัดตาราง ระบบจะหยุดที่ตารางแรกที่ผ่านทุกเงื่อนไขที่เปิดไว้</p>
 
     <section v-if="!hasDataset && !route.query.job" class="product-card mt-6 text-center">
       <p class="font-semibold">ยังไม่มีชุดข้อมูลที่ตรวจสอบแล้ว</p>
@@ -46,7 +46,7 @@ async function run() {
 
       <section class="product-card mt-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold">กำหนดเงื่อนไข</h2>
+          <h2 class="section-title">กำหนดเงื่อนไข</h2>
           <span class="badge bg-primary-50 text-primary-700">เปิดอยู่ {{ job.enabledCount }} ข้อ</span>
         </div>
         <p class="mt-1 text-sm text-slate-500">เงื่อนไขพื้นฐาน (ครูไม่ชนเวลา ห้องไม่ซ้อน กลุ่มเรียนไม่ชน ฯลฯ) เปิดเสมอ</p>
@@ -61,14 +61,14 @@ async function run() {
       </section>
 
       <div class="mt-4 flex justify-end">
-        <button class="product-button" :disabled="!canRun" @click="run">
+        <button class="product-button w-full !text-lg sm:w-auto sm:!px-10" :disabled="!canRun" @click="run">
           <Play :size="16" aria-hidden="true" />{{ job.starting ? 'กำลังส่งงาน…' : 'จัดตาราง' }}
         </button>
       </div>
 
       <div class="mt-4 space-y-4">
         <JobStatusPanel :job="job.job" :error="job.error" :stale="job.stale" @cancel="job.cancel()" @retry="run" />
-        <p v-if="job.resultsError" role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-err">ตรวจผลตารางไม่สำเร็จ: {{ job.resultsError }}</p>
+        <p v-if="job.resultsError" role="alert" class="alert tone-err">ตรวจผลตารางไม่สำเร็จ: {{ job.resultsError }}</p>
         <RuleResults :results="job.results" />
         <div v-if="job.job?.status === 'succeeded'" class="flex justify-end">
           <RouterLink :to="`/timetable?schedule=${job.job.scheduleId}`" class="product-button">
@@ -79,7 +79,7 @@ async function run() {
     </template>
 
     <div class="mt-8">
-      <RouterLink to="/validate" class="inline-flex min-h-11 items-center gap-1 text-primary-700 hover:underline">
+      <RouterLink to="/validate" class="link inline-flex min-h-11 items-center gap-1">
         <ArrowLeft :size="16" aria-hidden="true" />กลับไปตรวจสอบข้อมูล
       </RouterLink>
     </div>

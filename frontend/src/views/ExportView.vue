@@ -100,7 +100,7 @@ async function download({ key, path, name }) {
 
 <template>
   <main class="page">
-    <h1 class="page-title">⑤ ส่งออกผลลัพธ์</h1>
+    <h1 class="page-title">ส่งออกผลลัพธ์</h1>
     <p class="page-lead">ตรวจความถูกต้องของตาราง แล้วดาวน์โหลดไฟล์ที่ต้องส่ง</p>
 
     <section v-if="!scheduleId" class="empty mt-6">

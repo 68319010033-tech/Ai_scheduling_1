@@ -2,6 +2,7 @@ import { ApiError } from '../lib/errors.js'
 
 const delay = (ms = 300) => new Promise((r) => setTimeout(r, ms))
 let loggedIn = false
+let account = { email: 'demo@example.com', name: 'ผู้ใช้ทดสอบ' }
 let imported = []
 const jobs = {}
 
@@ -54,11 +55,16 @@ export async function handle(method, path, body) {
     const need = () => { if (!loggedIn) throw new ApiError('UNAUTHENTICATED', 401) }
 
     if (route === 'GET /health') return { ok: true }
-    if (route === 'GET /auth/config') return { password: true, google: false, otp: false }
-    if (route === 'POST /auth/login') { loggedIn = true; return { user: { email: body?.email, name: 'ผู้ใช้ทดสอบ' } } }
+    if (route === 'GET /auth/config') return { passwordLogin: true, selfRegister: true, otp: false, google: false }
+    if (route === 'POST /auth/register') { account = { email: body.email, name: body.name }; return { ok: true } }
+    if (route === 'POST /auth/login') {
+        loggedIn = true
+        if (body?.email !== account.email) account = { email: body?.email, name: 'ผู้ใช้ทดสอบ' }
+        return { user: account }
+    }
     if (route === 'POST /auth/logout') { loggedIn = false; return null }
     if (route === 'POST /auth/refresh') { need(); return null }
-    if (route === 'GET /auth/me') { need(); return { user: { email: 'demo@example.com', name: 'ผู้ใช้ทดสอบ' } } }
+    if (route === 'GET /auth/me') { need(); return { user: account } }
 
     need()
     if (route === 'GET /rules') return RULES
