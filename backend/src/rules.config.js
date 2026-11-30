@@ -3,7 +3,7 @@
 // ทุกค่าที่นี่ต้องมีบันทึกในภาคผนวก B ด้วย
 
 export const RULES_CONFIG = {
-  base: { lunchPeriod: 5, maxPeriodsPerDay: 10, minBlockPerDay: 2 },
+  base: { lunchPeriod: 5, maxPeriodsPerDay: 10, maxPreferredPeriod: 10, minBlockPerDay: 2 },
   // เงื่อนไข 1: ห้องตรงประเภทคาบ (คาบทฤษฎี → theoryType, คาบปฏิบัติ → ประเภทอื่นที่ไม่ใช่ theoryType)
   roomType: {
     theoryType: 'Theory',
