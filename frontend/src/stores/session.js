@@ -7,15 +7,22 @@ export const useSessionStore = defineStore('session', () => {
   const user = ref(null)
   const checked = ref(false)
 
-  async function fetchMe() {
-    try {
-      user.value = (await api.get('/auth/me')).user
-    } catch {
-      user.value = null
-    }
-    checked.value = true
-    return !!user.value
+ async function fetchMe() {
+  try {
+    const res = await api.get('/auth/me')
+
+    console.log('AUTH ME RESPONSE:', res)
+    console.log('AUTH USER:', res.user)
+
+    user.value = res.user
+  } catch (e) {
+    console.error('FETCH ME ERROR:', e)
+    user.value = null
   }
+
+  checked.value = true
+  return !!user.value
+}
 
   async function login(email, password) {
     await api.post('/auth/login', { email, password })

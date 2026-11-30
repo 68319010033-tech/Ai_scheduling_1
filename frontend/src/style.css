@@ -30,6 +30,25 @@
   }
 }
 
+:root {
+  --bg-main: #f8fafc;
+  --bg-card: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --border-color: #e2e8f0;
+  --primary: #059669;
+}
+
+.dark {
+  --bg-main: #0f172a;
+  --bg-card: #1e293b;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --border-color: #334155;
+  --primary: #10b981;
+}
+
+
 @layer components {
   /* ---------- โครงหน้า ---------- */
   .page { @apply mx-auto max-w-5xl px-4 py-8 sm:px-6 md:px-10 md:py-10; }
