@@ -31,22 +31,33 @@ async function send(method, path, body, headers, parse) {
     throw new ApiError(code, res.status, { message: data?.error?.message, details: data?.error?.details })
 }
 
+// refresh ต้องยิงทีละครั้ง: คำขอที่โดน 401 พร้อมกันใช้ผลรอบเดียวกัน
+const NO_REFRESH = ['/auth/refresh', '/auth/login', '/auth/logout', '/auth/config']
+let refreshing = null
+const refresh = () => (refreshing ||= send('POST', '/auth/refresh').finally(() => { refreshing = null }))
+
+function signedOut() {
+    onUnauthorized()
+    return new ApiError('UNAUTHENTICATED', 401)
+}
+
 async function real(method, path, body, headers, parse) {
-    for (let i = 0; ; i++) {
+    let refreshed = false
+    for (let i = 0; ; ) {
         try {
             return await send(method, path, body, headers, parse)
         } catch (e) {
-            if (e.status === 503 && i < 3) { await sleep(3000); continue }
-            if (e.status === 401 && path !== '/auth/refresh' && !path.startsWith('/auth/login')) {
-                try {
-                    await send('POST', '/auth/refresh')
-                    return await send(method, path, body, headers, parse)
-                } catch {
-                    onUnauthorized()
-                    throw new ApiError('UNAUTHORIZED', 401)
-                }
+            if (e.status === 503 && i < 3) { i++; await sleep(3000); continue }
+            if (e.status !== 401 || NO_REFRESH.includes(path.split('?')[0])) throw e
+            if (refreshed) throw signedOut()
+            try {
+                await refresh()
+            } catch (err) {
+                // เน็ตหลุดหรือเซิร์ฟเวอร์ล่ม ไม่ใช่เรื่องสิทธิ์ จึงไม่เตะออกจากระบบ
+                if (err.status === 401 || err.status === 403) throw signedOut()
+                throw err
             }
-            throw e
+            refreshed = true
         }
     }
 }

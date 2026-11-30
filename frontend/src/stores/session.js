@@ -19,7 +19,7 @@ export const useSessionStore = defineStore('session', () => {
 
   async function login(email, password) {
     await api.post('/auth/login', { email, password })
-    if (!(await fetchMe())) throw new ApiError('UNAUTHORIZED', 401)
+    if (!(await fetchMe())) throw new ApiError('UNAUTHENTICATED', 401)
   }
 
   async function logout() {

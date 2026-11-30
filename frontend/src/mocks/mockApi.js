@@ -30,7 +30,7 @@ const csv = (rows) => '\uFEFF' + rows.map((r) => r.map((v) => {
 /** ไฟล์ดาวน์โหลดจำลอง */
 export async function download(path) {
     await delay()
-    if (!loggedIn) throw new ApiError('UNAUTHORIZED', 401)
+    if (!loggedIn) throw new ApiError('UNAUTHENTICATED', 401)
     const file = (text, filename) => ({ blob: new Blob([text], { type: 'text/plain;charset=utf-8' }), filename })
     if (path === '/schedules/s1/export?format=csv') {
         const rows = SCHEDULE.events.flatMap((e) => e.group_ids.map((g) => [g, e.timeslot_id, e.subject_id, e.teacher_id, e.room_id]))
@@ -51,7 +51,7 @@ export async function download(path) {
 export async function handle(method, path, body) {
     await delay()
     const route = `${method} ${path.split('?')[0]}`
-    const need = () => { if (!loggedIn) throw new ApiError('UNAUTHORIZED', 401) }
+    const need = () => { if (!loggedIn) throw new ApiError('UNAUTHENTICATED', 401) }
 
     if (route === 'GET /health') return { ok: true }
     if (route === 'GET /auth/config') return { password: true, google: false, otp: false }
