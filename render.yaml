@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: ai-timetable
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PYTHON_BIN
+        value: python3
+      - key: DB_ADAPTER
+        value: firebase
+      - key: APP_ORIGIN
+        sync: false # ตั้งเป็น URL จริงของ Render เช่น https://ai-timetable.onrender.com
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FIREBASE_DATABASE_URL
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false # วาง JSON หรือ base64 ของ service account บน Render Dashboard เท่านั้น
