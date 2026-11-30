@@ -1,9 +1,7 @@
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { api } from '../lib/api.js'
-import { useJobStore } from '../stores/job.js'
+import { computed } from 'vue'
+import SavedDatasetPicker from '../components/SavedDatasetPicker.vue'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -23,24 +21,6 @@ import { useDatasetStore } from '../stores/dataset.js'
 
 const session = useSessionStore()
 const ds = useDatasetStore()
-const router = useRouter()
-const job = useJobStore()
-const saved = ref([])
-const openError = ref('')
-const opening = ref(false)
-onMounted(async () => {
-  try { saved.value = await api.get('/datasets') } catch (e) { openError.value = e.message }
-})
-async function openDataset(id) {
-  opening.value = true
-  openError.value = ''
-  try {
-    await ds.reopen(id)
-    job.reset()
-    await router.push(ds.state === 'passed' ? '/generate' : '/validate')
-  } catch (e) { openError.value = e.message } finally { opening.value = false }
-}
-
 const next = computed(() => {
   if (ds.state === 'passed') {
     return {
@@ -187,16 +167,7 @@ const firstName = computed(() => {
       </section>
 
       <!-- Statistics -->
-      <section class="product-card" v-if="saved.length || openError">
-        <h2 class="section-title">ชุดข้อมูลที่บันทึกไว้</h2>
-        <p v-if="openError" role="alert">{{ openError }}</p>
-        <ul class="mt-3 divide-y divide-slate-100">
-          <li v-for="item in saved" :key="item.datasetId" class="flex items-center justify-between gap-4 py-2">
-            <span>{{ item.name }}</span>
-            <button class="btn-secondary" :disabled="opening" @click="openDataset(item.datasetId)">เปิดชุดข้อมูล</button>
-          </li>
-        </ul>
-      </section>
+      <section class="product-card"><SavedDatasetPicker /></section>
       <section class="grid gap-4 sm:grid-cols-2" aria-label="ภาพรวมข้อมูล">
         <!-- File progress -->
         <article class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">

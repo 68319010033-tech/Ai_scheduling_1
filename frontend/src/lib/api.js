@@ -72,6 +72,7 @@ async function real(method, path, body, headers, parse) {
 const call = USE_MOCK ? mock.handle : real
 
 export const api = {
+    delete: (path) => call('DELETE', path),
     get: (path) => call('GET', path),
     post: (path, body, headers) => call('POST', path, body, headers),
     put: (path, body) => call('PUT', path, body),

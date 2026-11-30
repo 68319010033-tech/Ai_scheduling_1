@@ -1,4 +1,5 @@
 <script setup>
+import SavedDatasetPicker from '../components/SavedDatasetPicker.vue'
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -692,6 +693,7 @@ function resetFilters() {
 
 
 
+                <SavedDatasetPicker allow-current :disabled="saving" class="mt-5">
                 <div class="mt-5 flex flex-col gap-3 sm:flex-row">
                     <div class="min-w-0 flex-1">
                         <label for="dataset-name" class="mb-1.5 block text-sm font-medium text-slate-700">
@@ -719,6 +721,7 @@ function resetFilters() {
                 <p v-if="saveError" role="alert" class="mt-3 text-sm text-red-600">
                     {{ saveError }}
                 </p>
+                </SavedDatasetPicker>
             </section>
 
 
