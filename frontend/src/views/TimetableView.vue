@@ -6,6 +6,7 @@ import { api } from '../lib/api.js'
 import { useDatasetStore } from '../stores/dataset.js'
 import { rowsToObjects, buildGrid, matchesEntity, buildBlocks, subjectHues } from '../lib/timetable.js'
 import TimetableGrid from '../components/TimetableGrid.vue'
+import FormalTimetable from '../components/FormalTimetable.vue'
 import SessionDialog from '../components/SessionDialog.vue'
 
 const route = useRoute()
@@ -22,6 +23,29 @@ const selected = ref('')
 const picked = ref(null)
 const sheet = ref(null)
 const saving = ref(false)
+const appearance = ref('colorful')
+const savedSchedules = ref([])
+const scheduleName = ref('')
+const savingName = ref(false)
+const libraryMessage = ref('')
+const libraryLoading = ref(false)
+
+async function refreshLibrary() {
+  libraryLoading.value = true
+  try { savedSchedules.value = await api.get('/schedules') }
+  catch (e) { libraryMessage.value = e.message }
+  finally { libraryLoading.value = false }
+}
+async function saveSchedule() {
+  if (!scheduleName.value.trim() || !schedule.value || savingName.value) return
+  savingName.value = true
+  try {
+    const result = await api.post(`/schedules/${schedule.value.scheduleId}/save`, { name: scheduleName.value.trim() })
+    libraryMessage.value = 'บันทึกตาราง “' + result.name + '” แล้ว'
+    await refreshLibrary()
+  } catch (e) { libraryMessage.value = e.message }
+  finally { savingName.value = false }
+}
 
 const MODES = [
   { id: 'group', label: 'ตามกลุ่มเรียน' },
@@ -71,19 +95,29 @@ const failed = computed(() => (check.value?.rules || []).filter((r) => !r.pass))
 const valid = computed(() => check.value?.valid === true)
 
 async function load() {
-  if (!scheduleId.value) return
+  const id = scheduleId.value
+  schedule.value = null
+  check.value = null
+  scheduleName.value = ''
+  if (!id) return
   loading.value = true
   error.value = ''
   try {
-    schedule.value = await api.get(`/schedules/${scheduleId.value}`)
-    check.value = await api.post(`/schedules/${scheduleId.value}/validate`, {})
+    const record = await api.get(`/schedules/${id}`)
+    if (id !== scheduleId.value) return
+    if (ds.datasetId !== record.datasetId) await ds.reopen(record.datasetId)
+    if (id !== scheduleId.value) return
+    schedule.value = record
+    scheduleName.value = savedSchedules.value.find(s => s.scheduleId === id)?.name || ''
+    const validation = await api.post(`/schedules/${id}/validate`, {})
+    if (id === scheduleId.value) check.value = validation
   } catch (e) {
     error.value = e.message
   } finally {
     loading.value = false
   }
 }
-onMounted(load)
+onMounted(async () => { await refreshLibrary(); await load() })
 watch(scheduleId, load)
 
 async function downloadPng() {
@@ -94,7 +128,7 @@ async function downloadPng() {
     const url = await toPng(sheet.value, { pixelRatio: 2, backgroundColor: '#ffffff' })
     const a = document.createElement('a')
     a.href = url
-    a.download = `timetable-colorful-${mode.value}-${selected.value}.png`.replace(/[^\w.\-ก-๙]/g, '_')
+    a.download = `timetable-${appearance.value}-${mode.value}-${selected.value}.png`.replace(/[^\w.\-ก-๙]/g, '_')
     a.click()
   } catch {
     error.value = 'สร้างรูปไม่สำเร็จ ลองใหม่อีกครั้ง'
@@ -108,6 +142,22 @@ async function downloadPng() {
   <main class="page w-full max-w-none">
     <h1 class="page-title">ดูตารางสอน</h1>
     <p class="page-lead">เลือกมุมมองและรายการที่ต้องการดู</p>
+    <section class="product-card mt-5">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="section-title">ตารางที่บันทึกไว้ ({{ savedSchedules.length }})</h2>
+        <button class="link" :disabled="libraryLoading" @click="refreshLibrary">รีเฟรช</button>
+      </div>
+      <form v-if="schedule" class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="saveSchedule">
+        <label class="min-w-0 grow">ชื่อตาราง<input v-model="scheduleName" class="field" maxlength="80" placeholder="เช่น ภาคเรียนที่ 1 — ฉบับร่าง 2"></label>
+        <button class="btn-secondary" :disabled="savingName || !scheduleName.trim()">บันทึกตาราง</button>
+      </form>
+      <select v-if="savedSchedules.length" class="field mt-3" aria-label="เปิดตารางที่บันทึกไว้" :value="scheduleId" @change="router.push({ path: '/timetable', query: { schedule: $event.target.value } })">
+        <option disabled value="">เลือกตารางที่บันทึกไว้</option>
+        <option v-for="s in savedSchedules" :key="s.scheduleId" :value="s.scheduleId">{{ s.name }}</option>
+      </select>
+      <p v-else-if="!libraryLoading" class="mt-3 text-sm text-slate-600">ยังไม่มีตารางที่บันทึกไว้</p>
+      <p role="status" class="text-sm">{{ libraryMessage }}</p>
+    </section>
 
     <section v-if="!scheduleId" class="empty mt-6">
       <p class="font-semibold text-slate-900">ยังไม่มีตารางให้แสดง</p>
@@ -148,7 +198,10 @@ async function downloadPng() {
               <option v-for="o in options" :key="o.id" :value="o.id">{{ o.name }}<template v-if="o.name !== o.id"> ({{ o.id }})</template></option>
             </select>
           </label>
-          <button type="button" class="btn-secondary sm:ml-auto" :disabled="saving || !blocks.length" @click="downloadPng">
+          <label class="text-sm sm:ml-auto">รูปแบบตาราง
+            <select v-model="appearance" class="field"><option value="colorful">ตารางสีสัน</option><option value="formal">ตารางทางการ</option></select>
+          </label>
+          <button type="button" class="btn-secondary" :disabled="saving || !blocks.length" @click="downloadPng">
             <Download :size="16" aria-hidden="true" />{{ saving ? 'กำลังสร้างรูป…' : 'ดาวน์โหลดรูป' }}
           </button>
         </div>
@@ -163,7 +216,8 @@ async function downloadPng() {
             <h2 class="section-title">ตารางเรียน</h2>
             <span class="badge bg-primary-50 text-primary-700">{{ MODES.find((m) => m.id === mode).label.replace('ตาม', '') }}: {{ selectedName }}</span>
           </div>
-          <TimetableGrid :grid="grid" :blocks="blocks" :mode="mode" :hues="hues" :names="names" @pick="picked = $event" />
+          <FormalTimetable v-if="appearance === 'formal'" :grid="grid" :blocks="blocks" :mode="mode" :names="names" @pick="picked = $event" />
+          <TimetableGrid v-else :grid="grid" :blocks="blocks" :mode="mode" :hues="hues" :names="names" @pick="picked = $event" />
           <p v-if="grid.breaksInferred && grid.breaks.size" class="mt-2 text-xs text-slate-600">คาบพักเดาจากคาบที่ไม่มีรายการสอนเลยทั้งตาราง</p>
         </div>
       </template>

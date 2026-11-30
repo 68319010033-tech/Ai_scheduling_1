@@ -15,7 +15,7 @@ export function useStepAccess() {
       if (ds.state === 'passed' || query.job || query.jobId) return null
       return { to: '/validate', reason: 'ตรวจสอบข้อมูลให้ผ่านก่อน' }
     }
-    if (path === '/timetable' || path === '/export') {
+    if (path === '/export') {
       if (!ds.ready) return needUpload
       if (query.schedule || scheduleId()) return null
       return { to: '/generate', reason: 'จัดตารางให้สำเร็จก่อน' }
