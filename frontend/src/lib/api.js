@@ -25,22 +25,48 @@ async function send(method, path, body, headers) {
     throw new ApiError(code, res.status, { message: data?.error?.message, details: data?.error?.details })
 }
 
-async function real(method, path, body, headers) {
+const NO_REFRESH = (p) =>
+    p === '/auth/refresh' || p === '/auth/logout' || p === '/auth/config' || p.startsWith('/auth/login')
+
+// ยิง refresh ได้ทีละครั้ง: คำขอที่ได้ 401 พร้อมกันจะรอ promise ตัวเดียวกัน
+let refreshing = null
+function refreshSession() {
+    refreshing ||= send('POST', '/auth/refresh').finally(() => { refreshing = null })
+    return refreshing
+}
+
+async function withWakeRetry(fn) {
     for (let i = 0; ; i++) {
         try {
-            return await send(method, path, body, headers)
+            return await fn()
         } catch (e) {
             if (e.status === 503 && i < 3) { await sleep(3000); continue }
-            if (e.status === 401 && path !== '/auth/refresh' && !path.startsWith('/auth/login')) {
-                try {
-                    await send('POST', '/auth/refresh')
-                    return await send(method, path, body, headers)
-                } catch {
-                    onUnauthorized()
-                    throw new ApiError('UNAUTHORIZED', 401)
-                }
-            }
             throw e
+        }
+    }
+}
+
+async function real(method, path, body, headers) {
+    const run = () => withWakeRetry(() => send(method, path, body, headers))
+    try {
+        return await run()
+    } catch (e) {
+        if (e.status !== 401 || NO_REFRESH(path)) throw e
+        try {
+            await refreshSession()
+        } catch (r) {
+            // เด้งออกเฉพาะเมื่อ session หมดจริง · เน็ตหลุด/เซิร์ฟเวอร์ล่มไม่ใช่เหตุให้ออกจากระบบ
+            if (r.status === 401 || r.status === 403) {
+                onUnauthorized()
+                throw new ApiError('UNAUTHENTICATED', 401)
+            }
+            throw r
+        }
+        try {
+            return await run()
+        } catch (e2) {
+            if (e2.status === 401) onUnauthorized()
+            throw e2
         }
     }
 }
