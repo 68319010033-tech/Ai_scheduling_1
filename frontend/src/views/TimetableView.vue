@@ -22,6 +22,7 @@ const mode = ref('group')
 const selected = ref('')
 const picked = ref(null)
 const sheet = ref(null)
+const sheetTitle = ref(null)
 const saving = ref(false)
 const appearance = ref('colorful')
 const savedSchedules = ref([])
@@ -125,7 +126,10 @@ async function downloadPng() {
   saving.value = true
   try {
     const { toPng } = await import('html-to-image')
-    const url = await toPng(sheet.value, { pixelRatio: 2, backgroundColor: '#ffffff' })
+    const url = await toPng(sheet.value, {
+      pixelRatio: 2, backgroundColor: '#ffffff',
+      filter: node => node !== sheetTitle.value,
+    })
     const a = document.createElement('a')
     a.href = url
     a.download = `timetable-${appearance.value}-${mode.value}-${selected.value}.png`.replace(/[^\w.\-ก-๙]/g, '_')
@@ -213,8 +217,8 @@ async function downloadPng() {
         </div>
         <div v-else ref="sheet" class="mt-3 rounded-xl border border-slate-200 bg-white p-4">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="section-title">ตารางเรียน</h2>
-            <span class="badge bg-primary-50 text-primary-700">{{ MODES.find((m) => m.id === mode).label.replace('ตาม', '') }}: {{ selectedName }}</span>
+            <h2 ref="sheetTitle" class="section-title">ตารางเรียน</h2>
+            <span class="badge ml-auto bg-primary-50 text-primary-700">{{ MODES.find((m) => m.id === mode).label.replace('ตาม', '') }}: {{ selectedName }}</span>
           </div>
           <FormalTimetable v-if="appearance === 'formal'" :grid="grid" :blocks="blocks" :mode="mode" :names="names" @pick="picked = $event" />
           <TimetableGrid v-else :grid="grid" :blocks="blocks" :mode="mode" :hues="hues" :names="names" @pick="picked = $event" />
