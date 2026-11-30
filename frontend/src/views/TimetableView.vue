@@ -222,7 +222,6 @@ async function downloadPng() {
           </div>
           <FormalTimetable v-if="appearance === 'formal'" :grid="grid" :blocks="blocks" :mode="mode" :names="names" @pick="picked = $event" />
           <TimetableGrid v-else :grid="grid" :blocks="blocks" :mode="mode" :hues="hues" :names="names" @pick="picked = $event" />
-          <p v-if="grid.breaksInferred && grid.breaks.size" class="mt-2 text-xs text-slate-600">คาบพักเดาจากคาบที่ไม่มีรายการสอนเลยทั้งตาราง</p>
         </div>
       </template>
     </template>

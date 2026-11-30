@@ -3,7 +3,6 @@ import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Download, ArrowLeft, LoaderCircle, CircleAlert } from 'lucide-vue-next'
 import { api } from '../lib/api.js'
-import { rowsToObjects, dayLabel } from '../lib/timetable.js'
 import { useStepAccess } from '../lib/stepAccess.js'
 import { useDatasetStore } from '../stores/dataset.js'
 import { useJobStore } from '../stores/job.js'
@@ -103,29 +102,16 @@ async function download({ key, path, name }) {
 async function exportExcel() {
   busy.value = 'excel'; fileError.value = ''; done.value = ''
   try {
-    const XLSX = await import('xlsx')
-    const workbook = XLSX.utils.book_new()
-    function lookup(type, key) {
-      return new Map(rowsToObjects(ds.items.find(i => i.type === type)).map(row => [row[key], row]))
-    }
-    const groups = lookup('student_group', 'group_id')
-    const teachers = lookup('teacher', 'teacher_id')
-    const rooms = lookup('room', 'room_id')
-    const subjects = lookup('subject', 'subject_id')
-    const slots = lookup('timeslot', 'timeslot_id')
-    const rows = events.value.flatMap(e => e.group_ids.map(id => {
-      const slot = slots.get(e.timeslot_id)
-      return [id, groups.get(id)?.group_name || id, e.teacher_id, teachers.get(e.teacher_id)?.teacher_name || e.teacher_id,
-        e.room_id || '', rooms.get(e.room_id)?.room_name || e.room_id || 'ไม่ใช้ห้อง', e.subject_id,
-        subjects.get(e.subject_id)?.subject_name || e.subject_id, slot ? dayLabel(slot.day) : '', Number(slot?.period) || '',
-        slot?.start || '', slot?.end || '', e.timeslot_id]
-    }))
-    const headers = ['รหัสกลุ่ม','กลุ่มเรียน','รหัสครู','ครู','รหัสห้อง','ห้อง','รหัสวิชา','วิชา','วัน','คาบ','เริ่ม','สิ้นสุด','รหัสช่วงเวลา']
-    const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows])
-    worksheet['!autofilter'] = { ref: worksheet['!ref'] }
-    worksheet['!cols'] = [14,25,14,26,14,20,18,42,14,9,12,12,18].map(wch => ({ wch }))
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'ตารางสอน')
-    XLSX.writeFile(workbook, 'ตารางสอน.xlsx')
+    const { scheduleWorkbook } = await import('../lib/scheduleWorkbook.js')
+    const data = await api.get(`/datasets/${schedule.value.datasetId}`)
+    const workbook = scheduleWorkbook(data.files, schedule.value, data.decisions)
+    const bytes = await workbook.xlsx.writeBuffer()
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'ตารางสอน.xlsx'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
     done.value = 'ดาวน์โหลดตารางสอน.xlsx แล้ว'
   } catch (e) { fileError.value = 'สร้างไฟล์ Excel ไม่สำเร็จ: ' + e.message }
   finally { busy.value = '' }
@@ -173,7 +159,7 @@ async function exportExcel() {
           </button>
           <button type="button" class="rounded-2xl border border-slate-200 bg-white p-5 text-left hover:bg-slate-50" :disabled="!!busy" @click="exportExcel">
             <Download :size="20"/><span class="mt-3 block font-semibold">ส่งออก Excel (.xlsx)</span>
-            <span class="mt-1 block text-sm">{{ busy === 'excel' ? 'กำลังสร้างไฟล์…' : 'ตารางรายคาบ พร้อมตัวกรองกลุ่ม ครู และห้อง' }}</span>
+            <span class="mt-1 block text-sm">{{ busy === 'excel' ? 'กำลังสร้างไฟล์…' : 'ตารางเรียนและสรุปรายวิชา แยกชีตตามกลุ่มเรียน' }}</span>
           </button>
         </div>
         <p v-if="done" role="status" class="alert tone-ok mt-3">{{ done }}</p>
