@@ -20,17 +20,20 @@ export function rowsToObjects(item) {
 }
 
 /** สร้างกริดจาก timeslot · breakPeriods ระบุเองได้ (เช่นจาก backend) ไม่ระบุ = เดาจากคาบที่ไม่มีงานเลย */
-export function buildGrid(timeslots, events = [], breakPeriods = null) {
+export function buildGrid(timeslots, events = [], breakPeriods = null, visibleEvents = events) {
   const allNum = timeslots.every((t) => Number.isFinite(Number(t.timeslot_id)))
   const rows = allNum ? [...timeslots].sort((a, b) => Number(a.timeslot_id) - Number(b.timeslot_id)) : timeslots
   const days = []
   for (const t of rows) if (!days.includes(t.day)) days.push(t.day)
-  const periods = [...new Set(rows.map((t) => Number(t.period)))].filter(Number.isFinite).sort((a, b) => a - b)
+  const occupiedSlots = new Set(visibleEvents.map(e => String(e.timeslot_id)))
+  const occupiedPeriods = new Set(rows.filter(t => occupiedSlots.has(String(t.timeslot_id))).map(t => Number(t.period)))
+  const periods = [...new Set(rows.map((t) => Number(t.period)))].filter(p => ![11, 12].includes(p) || occupiedPeriods.has(p)).filter(Number.isFinite).sort((a, b) => a - b)
 
   const slot = new Map()    // timeslot_id → { dayIdx, periodIdx, period }
   const times = new Map()   // period → { start, end }
   for (const t of rows) {
     const periodIdx = periods.indexOf(Number(t.period))
+    if (periodIdx < 0) continue
     slot.set(t.timeslot_id, { dayIdx: days.indexOf(t.day), periodIdx, period: Number(t.period) })
     if (!times.has(Number(t.period))) times.set(Number(t.period), { start: t.start, end: t.end })
   }
@@ -49,25 +52,27 @@ export function buildGrid(timeslots, events = [], breakPeriods = null) {
 /** ผู้เกี่ยวข้องของเหตุการณ์ · เรียนร่วม = event เดียวหลาย group_ids */
 const groupsOf = (e) => (Array.isArray(e.group_ids) && e.group_ids.length ? e.group_ids : e.group_id ? [e.group_id] : []).map(String)
 
+export function matchesEntity(e, mode, id) {
+  if (mode === 'group') return groupsOf(e).includes(String(id))
+  if (mode === 'teacher') return String(e.teacher_id) === String(id)
+  return e.room_id != null && String(e.room_id) === String(id)
+}
+
 /** เลือกเหตุการณ์ตามมุมมอง แล้วรวมคาบติดกันของเหตุการณ์เดียวกันเป็นบล็อก */
 export function buildBlocks(events, mode, id, grid) {
-  const mine = events.filter((e) => {
-    if (!grid.slot.has(e.timeslot_id)) return false
-    if (mode === 'group') return groupsOf(e).includes(String(id))
-    if (mode === 'teacher') return String(e.teacher_id) === String(id)
-    return e.room_id != null && String(e.room_id) === String(id)
-  })
+  const mine = events.filter(e => grid.slot.has(e.timeslot_id) && matchesEntity(e, mode, id))
   const pos = (e) => grid.slot.get(e.timeslot_id)
   mine.sort((a, b) => pos(a).dayIdx - pos(b).dayIdx || pos(a).periodIdx - pos(b).periodIdx)
 
-  const sig = (e) => [e.subject_id, e.kind, e.teacher_id, e.room_id ?? '', groupsOf(e).slice().sort().join('+')].join('|')
+  const sig = (e) => JSON.stringify([e.subject_id, e.teacher_id, e.room_id ?? null])
   const blocks = []
   for (const e of mine) {
     const p = pos(e)
     const last = blocks[blocks.length - 1]
-    if (last && last.dayIdx === p.dayIdx && last.sig === sig(e) && last.startIdx + last.span === p.periodIdx) {
+    if (last && last.dayIdx === p.dayIdx && last.sig === sig(e) && last.startIdx + last.span === p.periodIdx && grid.periods[p.periodIdx - 1] + 1 === p.period) {
       last.span += 1
       last.events.push(e)
+      last.group_ids = [...new Set([...last.group_ids, ...groupsOf(e)])]
     } else {
       blocks.push({
         key: e.eventId ?? `${e.timeslot_id}-${e.subject_id}`, sig: sig(e), dayIdx: p.dayIdx, startIdx: p.periodIdx, span: 1,

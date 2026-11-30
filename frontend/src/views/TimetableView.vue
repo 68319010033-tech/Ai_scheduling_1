@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Download, ArrowLeft, ArrowRight, LoaderCircle, CircleCheck, CircleAlert } from 'lucide-vue-next'
 import { api } from '../lib/api.js'
 import { useDatasetStore } from '../stores/dataset.js'
-import { rowsToObjects, buildGrid, buildBlocks, subjectHues } from '../lib/timetable.js'
+import { rowsToObjects, buildGrid, matchesEntity, buildBlocks, subjectHues } from '../lib/timetable.js'
 import TimetableGrid from '../components/TimetableGrid.vue'
 import SessionDialog from '../components/SessionDialog.vue'
 
@@ -45,7 +45,8 @@ const names = computed(() => ({
 }))
 
 const events = computed(() => schedule.value?.events || [])
-const grid = computed(() => buildGrid(timeslots.value, events.value, schedule.value?.breakPeriods ?? null))
+const grid = computed(() => buildGrid(timeslots.value, events.value, schedule.value?.breakPeriods ?? null,
+  events.value.filter(e => matchesEntity(e, mode.value, selected.value))))
 const hues = computed(() => subjectHues(events.value.map((e) => e.subject_id)))
 
 // รายการใน dropdown: เฉพาะที่มีเหตุการณ์ในตาราง (ครู/ห้องที่ไม่มีงานไม่ต้องโชว์) · ไม่มีข้อมูลชื่อ = ใช้รหัสจากเหตุการณ์

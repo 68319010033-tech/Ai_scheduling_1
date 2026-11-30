@@ -180,6 +180,7 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
                         if (eid, sid) in v:
                             m.AddBoolOr([v[eid, sid].Not(), y[eid, t].Not()])
 
+    single_teacher = {e["eventId"] for e in events if len(e["teacher_ids"]) == 1}
     for t, eids in by_teacher.items():
         if len(eids) <= 1:
             continue
@@ -188,6 +189,9 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
             bs = []
             for i in eids:
                 if (i, sid) not in v:
+                    continue
+                if i in single_teacher:
+                    bs.append(v[i, sid])
                     continue
                 b = m.NewBoolVar(f"b_{i}_{t}_{sid}")
                 m.AddBoolOr([v[i, sid].Not(), y[i, t].Not(), b])  # v ∧ y → b
@@ -219,7 +223,10 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
     solver.parameters.max_time_in_seconds = time_limit
     solver.parameters.random_seed = seed
     solver.parameters.num_workers = workers
-    solver.parameters.interleave_search = True
+    solver.parameters.interleave_search = workers > 1
+    if workers == 1:
+        solver.parameters.linearization_level = 0
+        solver.parameters.search_branching = cp_model.PORTFOLIO_WITH_QUICK_RESTART_SEARCH
     t1 = time.perf_counter()
     st = solver.Solve(m)
     search = time.perf_counter() - t1

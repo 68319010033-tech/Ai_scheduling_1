@@ -36,7 +36,7 @@ function onClick(e) { if (e.target === dlg.value) emit('close') }   // คลิ
       </div>
       <dl class="mt-4 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-2.5 text-sm">
         <dt class="text-slate-600">กลุ่มเรียน</dt>
-        <dd>{{ block.group_ids.map((g) => name(names.group, g)).join(', ') }}<span v-if="block.group_ids.length > 1" class="badge ml-2 bg-primary-50 text-primary-700">เรียนร่วม {{ block.group_ids.length }} กลุ่ม</span></dd>
+        <dd>{{ block.group_ids.map((g) => name(names.group, g)).join(', ') }}<span v-if="block.group_ids.length > 1 && block.events.every(e => e.group_ids?.length === block.group_ids.length)" class="badge ml-2 bg-primary-50 text-primary-700">เรียนร่วม {{ block.group_ids.length }} กลุ่ม</span></dd>
         <dt class="text-slate-600">ครูผู้สอน</dt><dd>{{ name(names.teacher, block.teacher_id) }}</dd>
         <dt class="text-slate-600">ห้อง</dt><dd>{{ block.room_id ? name(names.room, block.room_id) : 'ไม่ใช้ห้อง' }}</dd>
         <dt class="text-slate-600">วัน</dt><dd>{{ dayLabel(grid.days[block.dayIdx]) }}</dd>
