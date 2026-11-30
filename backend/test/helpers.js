@@ -7,9 +7,9 @@ import { signAccessToken } from '../src/lib/tokens.js';
 export const ORIGIN = 'http://app.test';
 
 export async function startApp(envOverrides = {}) {
-  const config = loadConfig({ NODE_ENV: 'test', JWT_SECRET: 'x'.repeat(40), APP_ORIGIN: ORIGIN, ...envOverrides });
+  const config = loadConfig({ NODE_ENV: 'test', JWT_SECRET: 'x'.repeat(40), APP_ORIGIN: ORIGIN, ...(process.env.PYTHON_BIN ? { PYTHON_BIN: process.env.PYTHON_BIN } : {}), ...envOverrides });
   const adapter = createAdapter(config);
-  const app = createApp({ config, adapter, logger: { error() {} } });
+  const app = createApp({ config, adapter, logger: process.env.TEST_LOG ? console : { error() {} } });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

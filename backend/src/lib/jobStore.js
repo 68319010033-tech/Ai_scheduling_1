@@ -97,6 +97,7 @@ export function createJobStore({ adapter, config, logger = console, spawnFn = sp
   function pump() {
     while (running.size < config.maxRunningJobs && queue.length) {
       const next = queue.shift();
+      running.set(next.jobId, { child: null, timer: null, cancelled: false, timedOut: false }); // จองที่ทันที ก่อน await
       start(next).catch((e) => logger.error?.('job start failed', e));
     }
   }
@@ -109,19 +110,26 @@ export function createJobStore({ adapter, config, logger = console, spawnFn = sp
   }
 
   async function start({ jobId, payload }) {
+   const state = running.get(jobId); // จองไว้แล้วใน pump()
     const job = await adapter.get(jobPath(jobId));
-    if (!job || job.status !== 'queued') return; // ถูกยกเลิกระหว่างรอคิว
-    await patch(jobId, { status: 'running', startedAt: Date.now() });
-    const state = { child: null, timer: null, cancelled: false, timedOut: false };
-    running.set(jobId, state);
+    if (!job || job.status !== 'queued' || state.cancelled) {
+  running.delete(jobId);
+  if (job && state.cancelled) await patch(jobId, { status: 'cancelled', finishedAt: Date.now() });
+  pump();
+  return;
+}
+await patch(jobId, { status: 'running', startedAt: Date.now() });
+if (state.cancelled) return finish(jobId, { status: 'cancelled' });
     let out = '', err = '', overflow = false;
     let child;
     try {
-      child = spawnFn(config.pythonBin, [WORKER], { stdio: ['pipe', 'pipe', 'pipe'] });
+      child = spawnFn(config.pythonBin, [WORKER], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } });
     } catch (e) {
       return finish(jobId, { status: 'failed', error: { code: 'WORKER_UNAVAILABLE', message: 'เริ่มตัวจัดตารางไม่สำเร็จ' } });
     }
     state.child = child;
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     state.timer = setTimeout(() => { state.timedOut = true; child.kill('SIGKILL'); }, (config.solveTimeLimitSec + GRACE_SEC) * 1000);
     child.stdout.on('data', (d) => { out += d; if (out.length > MAX_OUT) { overflow = true; child.kill('SIGKILL'); } });
     child.stderr.on('data', (d) => { if (err.length < 8192) err += d; });
@@ -186,11 +194,11 @@ export function createJobStore({ adapter, config, logger = console, spawnFn = sp
 
   async function cancel(req, jobId) {
     const job = await getOwned(req, jobId);
-    if (job.status === 'queued') {
+    if (job.status === 'queued' && !running.has(jobId)) {
       const i = queue.findIndex((q) => q.jobId === jobId);
       if (i >= 0) queue.splice(i, 1);
       await patch(jobId, { status: 'cancelled', finishedAt: Date.now() });
-    } else if (job.status === 'running' && running.has(jobId)) {
+    } else if (running.has(jobId)) {
       const r = running.get(jobId);
       r.cancelled = true;
       r.child?.kill('SIGKILL');

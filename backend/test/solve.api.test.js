@@ -6,7 +6,8 @@ import { loadSample } from './sampleData.js';
 import { parseOutputCsv } from '../src/lib/export/index.js';
 
 // ต้องมี python3 + ortools (pip install ortools) ไม่งั้นข้าม
-const hasSolver = spawnSync('python3', ['-c', 'import ortools']).status === 0;
+const PY = process.env.PYTHON_BIN || 'python3';
+const hasSolver = spawnSync(PY, ['-c', 'import ortools']).status === 0;
 const opts = { skip: !hasSolver && 'ไม่พบ python3 + ortools' };
 
 const H = (cookie, extra = {}) => ({ 'content-type': 'application/json', origin: ORIGIN, cookie, ...extra });

@@ -111,6 +111,9 @@ if __name__ == "__main__":
     ap.add_argument("--time", type=float, default=30); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
+    # Windows: stdin/stdout ใช้โค้ดเพจเครื่อง (cp874/cp1252) อ่านชื่อครูไทยจาก UTF-8 ไม่ได้ → บังคับ UTF-8
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     if a.input is None:  # payload = {...ข้อมูล..., params:{timeLimit, seed, workers}}
         payload = json.load(sys.stdin)
         p = payload.get("params", {})
