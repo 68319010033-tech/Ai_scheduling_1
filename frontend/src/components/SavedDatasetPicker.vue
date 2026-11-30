@@ -57,7 +57,8 @@ async function remove() {
 
 <template>
   <div>
-    <fieldset class="flex flex-wrap items-end gap-3" :disabled="busy || props.disabled">
+    <slot v-if="!selected" />
+    <fieldset v-if="!allowCurrent || saved.length" class="flex flex-wrap items-end gap-3" :class="{ 'mt-4': allowCurrent && !selected }" :disabled="busy || props.disabled">
       <label class="min-w-0 grow text-sm font-medium">
         {{ allowCurrent ? 'เลือกชุดข้อมูลสำหรับจัดตาราง' : 'ชุดข้อมูลที่บันทึกไว้' }}
         <select v-model="selected" class="field w-full" :disabled="!saved.length">
@@ -71,7 +72,6 @@ async function remove() {
       </template>
     </fieldset>
     <p v-if="error" role="alert" class="mt-2 text-sm text-red-700">{{ error }} <button v-if="!loaded" class="link" @click="load">ลองอีกครั้ง</button></p>
-    <slot v-if="!selected" />
     <ConfirmDialog :open="!!pending" title="ลบชุดข้อมูลจากรายการที่บันทึกไว้?" :message="pending?.name" confirm-text="ลบชุดข้อมูล" @cancel="pending = null" @confirm="remove" />
   </div>
 </template>
