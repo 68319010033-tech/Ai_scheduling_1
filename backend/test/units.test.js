@@ -3,18 +3,28 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { loadConfig } from '../src/config.js';
 import { createMemoryAdapter } from '../src/lib/adapter/memory.js';
-import { createAdapter } from '../src/lib/adapter/index.js';
+import { parseServiceAccount } from '../src/lib/adapter/firebase.js';
 import { errorHandler } from '../src/middleware/errorHandler.js';
 import { assertOwner } from '../src/lib/ownership.js';
 import { cookieOptions } from '../src/lib/cookies.js';
 import { AppError } from '../src/errors.js';
 
-test('config: production ขาด APP_ORIGIN/JWT_SECRET → ล้มทันที', () => {
-  assert.throws(() => loadConfig({ NODE_ENV: 'production' }), /APP_ORIGIN, JWT_SECRET/);
-  assert.throws(() => loadConfig({ NODE_ENV: 'production', APP_ORIGIN: 'https://a', JWT_SECRET: 'short' }), /32/);
-  const c = loadConfig({ NODE_ENV: 'production', APP_ORIGIN: 'https://a', JWT_SECRET: 'z'.repeat(32) });
+test('config: production ขาด APP_ORIGIN/JWT_SECRET/FIREBASE_* → ล้มทันที', () => {
+  assert.throws(() => loadConfig({ NODE_ENV: 'production' }), /APP_ORIGIN, JWT_SECRET, FIREBASE_DATABASE_URL, FIREBASE_SERVICE_ACCOUNT/);
+  const base = { NODE_ENV: 'production', APP_ORIGIN: 'https://a', DB_ADAPTER: 'memory' };
+  assert.throws(() => loadConfig({ ...base, JWT_SECRET: 'short' }), /32/);
+  const c = loadConfig({ NODE_ENV: 'production', APP_ORIGIN: 'https://a', JWT_SECRET: 'z'.repeat(32), FIREBASE_DATABASE_URL: 'https://x.firebasedatabase.app', FIREBASE_SERVICE_ACCOUNT: '{}' });
   assert.equal(c.dbAdapter, 'firebase'); // production ไม่ fallback เป็น memory เอง
-  assert.throws(() => createAdapter(c), /Firebase adapter/);
+  assert.equal(c.firebase.databaseURL, 'https://x.firebasedatabase.app');
+  assert.throws(() => loadConfig({ ...base, DB_ADAPTER: 'firebase', JWT_SECRET: 'z'.repeat(32) }), /FIREBASE_DATABASE_URL/);
+});
+
+test('parseServiceAccount: JSON ตรงๆ / base64 ได้ · พังไม่โชว์เนื้อหา', () => {
+  const key = { project_id: 'p', client_email: 'a@p.iam.gserviceaccount.com', private_key: 'SECRET-KEY' };
+  assert.equal(parseServiceAccount(JSON.stringify(key)).project_id, 'p');
+  assert.equal(parseServiceAccount(Buffer.from(JSON.stringify(key)).toString('base64')).client_email, key.client_email);
+  assert.throws(() => parseServiceAccount('not json SECRET-KEY'), (e) => /อ่านไม่ได้/.test(e.message) && !e.message.includes('SECRET'));
+  assert.throws(() => parseServiceAccount('{"project_id":"p"}'), /ไม่ครบ/);
 });
 
 test('config: dev ใช้ค่าเริ่มต้นได้ + memory', () => {

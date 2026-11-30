@@ -18,7 +18,7 @@ export function createApiRouter({ config, adapter }) {
   api.get('/health', (req, res) => res.json({ ok: true })); // เร็ว ไม่แตะ DB
 
   api.use(originCheck(config));
-  api.use('/auth', authRoutes({ auth, config }));
+  api.use('/auth', authRoutes({ auth, config, adapter }));
   api.use('/datasets', auth, json, datasetRoutes());
   api.use('/rules', auth, ruleRoutes());
   api.use('/solve-jobs', auth, json, solveJobRoutes());

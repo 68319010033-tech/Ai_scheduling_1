@@ -13,6 +13,12 @@ export function loadConfig(env = process.env) {
 
   const appOrigin = prod ? need('APP_ORIGIN') : env.APP_ORIGIN || DEV_ORIGIN;
   const jwtSecret = prod ? need('JWT_SECRET') : env.JWT_SECRET || 'dev-only-secret-not-for-production';
+  const dbAdapter = env.DB_ADAPTER || (prod ? 'firebase' : 'memory');
+  // ใช้ firebase = ต้องมี credential ครบ ไม่งั้นล้มตอนเริ่ม ไม่ fallback เงียบๆ
+  const firebase =
+    dbAdapter === 'firebase'
+      ? { databaseURL: need('FIREBASE_DATABASE_URL'), serviceAccount: need('FIREBASE_SERVICE_ACCOUNT') }
+      : null;
   if (missing.length) throw new Error(`ขาดตัวแปรสภาพแวดล้อม: ${missing.join(', ')}`);
   if (prod && jwtSecret.length < 32) throw new Error('JWT_SECRET ต้องยาวอย่างน้อย 32 ตัวอักษร');
 
@@ -25,7 +31,8 @@ export function loadConfig(env = process.env) {
     accessTtlSec: 15 * 60, // [ข้อเสนอ หมวด 6 Auth]
     refreshTtlSec: 7 * 24 * 60 * 60,
     // production ต้องเลือกชัด (ค่าเริ่มต้น firebase) · memory ใน production ต้องตั้ง DB_ADAPTER=memory เอง
-    dbAdapter: env.DB_ADAPTER || (prod ? 'firebase' : 'memory'),
+    dbAdapter,
+    firebase,
     jsonLimit: env.JSON_LIMIT || '25mb', // [ยังไม่ตกลง] เพดานไฟล์ import/กู้คืน (หน้าแดชบอร์ดกู้คืน ≤20 MB)
     authJsonLimit: '100kb',
   };

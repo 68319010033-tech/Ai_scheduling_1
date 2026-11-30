@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, ORIGIN, json } from './helpers.js';
 import { revokeSession } from '../src/lib/sessions.js';
+import { createUser } from '../src/lib/users.js';
 
 let t;
 before(async () => { t = await startApp({ JSON_LIMIT: '1kb' }); });
@@ -117,5 +118,62 @@ test('export ต้องระบุ format=csv|report', async () => {
 test('/auth/me และ /auth/logout ต้องล็อกอิน · /auth/login ไม่ต้อง', async () => {
   await expectErr(await fetch(t.base + '/auth/me'), 401, 'UNAUTHENTICATED');
   await expectErr(await post('/auth/logout'), 401, 'UNAUTHENTICATED');
-  await expectErr(await post('/auth/login'), 501, 'NOT_IMPLEMENTED');
+  await expectErr(await post('/auth/register'), 501, 'NOT_IMPLEMENTED');
+});
+
+const cookiesFrom = (res) => res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+const meWith = (cookie) => fetch(t.base + '/auth/me', { headers: { Cookie: cookie } });
+
+test('login สำเร็จ → cookie HttpOnly, /auth/me ได้, ไม่รั่ว passwordHash, logout แล้วใช้ต่อไม่ได้', async () => {
+  await createUser(t.adapter, { email: 'a@test.com', password: 'password123', name: 'เอ', verified: true });
+  const res = await post('/auth/login', { body: json({ email: ' A@Test.com ', password: 'password123' }) });
+  assert.equal(res.status, 200);
+  assert.ok(res.headers.getSetCookie().every((c) => /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c)));
+  const body = await res.json();
+  assert.equal(body.user.email, 'a@test.com');
+  assert.equal(body.user.role, 'user');
+  assert.ok(!('passwordHash' in body.user));
+  const cookie = cookiesFrom(res);
+  assert.equal((await meWith(cookie)).status, 200);
+  assert.equal((await post('/auth/logout', { cookie })).status, 200);
+  await expectErr(await meWith(cookie), 401, 'UNAUTHENTICATED');
+});
+
+test('login ผิด (รหัสผิด / ไม่มีอีเมล / ยังไม่ยืนยัน) ตอบข้อความเดียวกัน', async () => {
+  await createUser(t.adapter, { email: 'b@test.com', password: 'password123', verified: true });
+  await createUser(t.adapter, { email: 'c@test.com', password: 'password123', verified: false });
+  const msgs = [];
+  for (const [email, password] of [['b@test.com', 'wrongpass1'], ['nobody@test.com', 'password123'], ['c@test.com', 'password123']]) {
+    const b = await expectErr(await post('/auth/login', { body: json({ email, password }) }), 401, 'UNAUTHENTICATED');
+    msgs.push(b.error.message);
+  }
+  assert.equal(new Set(msgs).size, 1);
+  await expectErr(await post('/auth/login', { body: '{}' }), 400, 'SCHEMA_INVALID');
+});
+
+test('ลองผิด 5 ครั้งต่ออีเมล → ครั้งถัดไปถูกล็อก (429) แม้รหัสถูก', async () => {
+  await createUser(t.adapter, { email: 'rl@test.com', password: 'password123', verified: true });
+  for (let i = 0; i < 5; i++) {
+    await expectErr(await post('/auth/login', { body: json({ email: 'rl@test.com', password: 'bad-pass-' + i }) }), 401, 'UNAUTHENTICATED');
+  }
+  const b = await expectErr(await post('/auth/login', { body: json({ email: 'rl@test.com', password: 'password123' }) }), 429, 'FORBIDDEN');
+  assert.ok(b.error.details[0].retryAfterSec > 0);
+});
+
+test('refresh หมุน token · ใช้ refresh เก่าซ้ำ → ปิด session ทั้งหมด', async () => {
+  await createUser(t.adapter, { email: 'r@test.com', password: 'password123', verified: true });
+  const c1 = cookiesFrom(await post('/auth/login', { body: json({ email: 'r@test.com', password: 'password123' }) }));
+  const rf = await post('/auth/refresh', { cookie: c1 });
+  assert.equal(rf.status, 200);
+  const c2 = cookiesFrom(rf);
+  assert.notEqual(c1, c2);
+  assert.equal((await meWith(c2)).status, 200);
+  await expectErr(await post('/auth/refresh', { cookie: c1 }), 401, 'UNAUTHENTICATED');
+  await expectErr(await meWith(c2), 401, 'UNAUTHENTICATED');
+  await expectErr(await post('/auth/refresh'), 401, 'UNAUTHENTICATED');
+});
+
+test('GET /auth/config บอกว่าเปิดอะไรบ้าง', async () => {
+  const b = await (await fetch(t.base + '/auth/config')).json();
+  assert.deepEqual(b, { passwordLogin: true, selfRegister: false, otp: false, google: false });
 });
