@@ -154,6 +154,12 @@ async function download({ key, path, name }) {
         </section>
 
         <section class="product-card mt-6">
+          <h2 class="section-title">ตารางสอน (PDF)</h2>
+          <p class="mt-1 text-sm text-slate-600">เปิดหน้าพิมพ์ แล้วเลือกปลายทางเป็น “บันทึกเป็น PDF”</p>
+          <RouterLink :to="{ path: '/print', query: { schedule: scheduleId } }" class="product-button mt-3">พิมพ์ / บันทึก PDF</RouterLink>
+        </section>
+
+        <section class="product-card mt-6">
           <h2 class="section-title">ไฟล์ข้อมูลที่ทำความสะอาดแล้ว</h2>
           <div class="mt-3 flex flex-wrap gap-2">
             <button v-for="t in TYPES" :key="t" type="button" class="btn-secondary" :disabled="!!busy"
