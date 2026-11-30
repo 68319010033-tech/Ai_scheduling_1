@@ -26,6 +26,7 @@ export const useDatasetStore = defineStore('dataset', () => {
     const sysError = ref('')
     const draftMsg = ref('')
     const history = reactive({})
+    const decisions = ref({})
 
     // ---------- ฉบับร่างในเครื่อง ----------
     let timer
@@ -41,6 +42,7 @@ export const useDatasetStore = defineStore('dataset', () => {
 
     // ---------- อัปโหลด ----------
     function resetCheck() {
+        decisions.value = {}
         datasetId.value = null; savedName.value = ''; validated.value = false; dirty.value = false
         issues.value = []; cleansing.value = []; sysError.value = ''
     }
@@ -119,6 +121,22 @@ export const useDatasetStore = defineStore('dataset', () => {
         return r
     }
 
+    async function reopen(id) {
+        const data = await api.get(`/datasets/${id}`)
+        const restored = data.files.map(file => ({
+            ...file, rows: file.rows ?? [], id: crypto.randomUUID(), guess: guessType(file.headers), changed: false,
+        }))
+        resetCheck()
+        items.value = restored
+        datasetId.value = data.datasetId
+        version.value = data.version
+        savedName.value = data.name
+        issues.value = data.issues
+        cleansing.value = data.cleansing
+        decisions.value = data.decisions
+        validated.value = true
+    }
+
     // ---------- ค่าที่คำนวณ ----------
     const counts = computed(() => Object.fromEntries(TYPES.map((t) => [t, items.value.filter((i) => i.type === t).length])))
     const missing = computed(() => TYPES.filter((t) => counts.value[t] === 0))
@@ -132,7 +150,7 @@ export const useDatasetStore = defineStore('dataset', () => {
 
     return {
         items, errors, datasetId, savedName, version, cleansing, issues, validated, dirty, busy, sysError, draftMsg,
-        addFiles, setType, remove, clearErrors, setCell, addRow, removeRow, undo, canUndo, check, save,
+        addFiles, setType, remove, clearErrors, setCell, addRow, removeRow, undo, canUndo, check, save, reopen, decisions,
         counts, missing, duplicates, loaded, ready, errorCount, warnCount, state,
     }
 })

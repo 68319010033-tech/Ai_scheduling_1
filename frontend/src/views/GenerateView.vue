@@ -1,6 +1,8 @@
 
 <script setup>
-import { onMounted, onUnmounted, computed } from 'vue'
+import { onMounted, onUnmounted, computed, ref } from 'vue'
+import { api } from '../lib/api.js'
+import { rowsToObjects } from '../lib/timetable.js'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import {
   Play, ArrowLeft, ArrowRight, CalendarDays,
@@ -18,9 +20,32 @@ const route = useRoute()
 const router = useRouter()
 const ds = useDatasetStore()
 const job = useJobStore()
+const teachers = ref([])
+const groups = ref([])
+const advisors = ref({})
+const advisorError = ref('')
+const saving = ref(false)
+const homeroom = computed(() => job.enabled['class.homeroom'])
+async function loadAdvisors() {
+  advisorError.value = ''
+  try {
+    const [teacherTable, groupTable] = await Promise.all(['teacher', 'student_group'].map(
+      type => api.get(`/datasets/${ds.datasetId}/cleaned/${type}`)
+    ))
+    const records = table => rowsToObjects({ headers: table.columns, rows: table.rows ?? [] })
+    teachers.value = records(teacherTable)
+    groups.value = records(groupTable)
+    advisors.value = Object.fromEntries(groups.value.map(group => {
+      const saved = ds.decisions.advisorMap?.[group.group_id]
+      const matches = teachers.value.filter(t => t.teacher_name === group.advisor)
+      return [group.group_id, saved ?? (matches.length === 1 ? matches[0].teacher_id : '')]
+    }))
+  } catch (e) { advisorError.value = e.message }
+}
 
 onMounted(async () => {
   await job.loadRules()
+  await loadAdvisors()
   if (route.query.job) job.resume(String(route.query.job))
 })
 
@@ -30,6 +55,8 @@ const hasDataset = computed(() => !!ds.datasetId)
 
 const canRun = computed(() =>
   hasDataset.value &&
+  !saving.value &&
+  (!homeroom.value || (groups.value.length && groups.value.every(g => advisors.value[g.group_id]?.length))) &&
   !job.starting &&
   !job.active &&
   !job.rulesLoading &&
@@ -41,6 +68,18 @@ const isWorking = computed(() =>
 )
 
 async function run() {
+  if (!canRun.value) return
+  if (homeroom.value) {
+    saving.value = true
+    try {
+      const result = await api.put(`/datasets/${ds.datasetId}/decisions`, {
+        ...ds.decisions, datasetVersion: ds.version, advisorMap: advisors.value,
+      })
+      ds.decisions = result.decisions
+      advisorError.value = ''
+    } catch (e) { advisorError.value = e.message; return }
+    finally { saving.value = false }
+  }
   const id = await job.start({
     datasetId: ds.datasetId,
     version: ds.version
@@ -189,6 +228,18 @@ async function run() {
               :rules="job.catalog"
               :disabled="!!job.active || job.starting"
             />
+            <fieldset v-if="homeroom" class="mt-5 grid gap-3 sm:grid-cols-2" :disabled="isWorking || saving">
+              <legend class="font-semibold">เลือกครูที่ปรึกษา Homeroom ให้ครบทุกกลุ่ม</legend>
+              <label v-for="g in groups" :key="g.group_id" class="text-sm">
+                {{ g.group_name }} ({{ g.group_id }})
+                <select v-model="advisors[g.group_id]" class="field mt-1 w-full">
+                  <option value="">เลือกครูที่ปรึกษา</option>
+                  <option v-if="Array.isArray(ds.decisions.advisorMap?.[g.group_id])" :value="ds.decisions.advisorMap[g.group_id]">ใช้ครูที่บันทึกไว้ ({{ ds.decisions.advisorMap[g.group_id].join(', ') }})</option>
+                  <option v-for="t in teachers" :key="t.teacher_id" :value="t.teacher_id">{{ t.teacher_name }} ({{ t.teacher_id }})</option>
+                </select>
+              </label>
+              <div v-if="advisorError" role="alert">{{ advisorError }} <button type="button" @click="loadAdvisors">โหลดอีกครั้ง</button></div>
+            </fieldset>
           </div>
         </section>
 
