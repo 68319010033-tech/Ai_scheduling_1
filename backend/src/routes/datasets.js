@@ -4,6 +4,7 @@ import { AppError } from '../errors.js';
 import {
   importDataset,
   listDatasets,
+  getDatasetDetail,
   saveDataset,
   validateDataset,
   updateTable,
@@ -24,6 +25,11 @@ export function datasetRoutes({ adapter }) {
   // GET /datasets — รายการที่บันทึกไว้
   r.get('/', async (req, res) => {
     res.json(await listDatasets({ adapter, userId: req.user.id }));
+  });
+
+  // GET /datasets/:id — รายละเอียด + homeroomOptions + sharedCandidates
+  r.get('/:id', async (req, res) => {
+    res.json(await getDatasetDetail({ adapter, req, datasetId: req.params.id }));
   });
 
   // POST /datasets/:id/validate — ตรวจซ้ำหลังแก้

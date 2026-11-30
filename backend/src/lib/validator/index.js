@@ -13,6 +13,7 @@ export const BASE_RULES = [
   { id: 'base.teacher_clash', name: 'ครูไม่ชนเวลา' },
   { id: 'base.room_clash', name: 'ห้องไม่ซ้อนกัน' },
   { id: 'base.teacher_subject', name: 'ครูสอนเฉพาะวิชาที่อยู่ใน teach' },
+  { id: 'base.consecutive_block', name: 'วิชาเดียวกันเรียนต่อเนื่องติดกันอย่างน้อยวันละ 2 คาบ' },
 ];
 
 const MAX_EXAMPLES = 5;
@@ -126,6 +127,36 @@ export function validateRows(rows, tables, cfgOrBase = RULES_CONFIG, enabledRule
   };
   clash('base.teacher_clash', (r) => r.teacher_id + SEP + r.timeslot_id, (r) => r.subject_id + SEP + r.room_id, 'ครู');
   clash('base.room_clash', (r) => (r.room_id === '' ? null : r.room_id + SEP + r.timeslot_id), (r) => r.subject_id + SEP + r.teacher_id, 'ห้อง');
+
+  // ความต่อเนื่อง: วิชาที่มี >= minBlockPerDay คาบ ต้องลงต่อเนื่องกันอย่างน้อยวันละ 2 คาบ (เกิน 3 คาบได้ ไม่ข้ามพักเที่ยง/ไม่เหลือเศษ 1 คาบ)
+  const minBlock = base.minBlockPerDay ?? 2;
+  const byGroupSubjectDay = new Map(); // group+SEP+subject+SEP+day -> [{ period, row }]
+  for (const r of rows) {
+    if (useHomeroom && r.subject_id === homeroomId) continue;
+    const sub = subjects.get(r.subject_id);
+    const totalP = sub ? Number(sub.theory) + Number(sub.practice) : 0;
+    if (totalP < minBlock) continue;
+    const s = slots.get(r.timeslot_id);
+    if (!s) continue;
+    const k = r.group_id + SEP + r.subject_id + SEP + s.day;
+    if (!byGroupSubjectDay.has(k)) byGroupSubjectDay.set(k, []);
+    byGroupSubjectDay.get(k).push({ period: Number(s.period), row: r });
+  }
+  for (const [k, list] of byGroupSubjectDay) {
+    const [g, sid, day] = k.split(SEP);
+    list.sort((a, b) => a.period - b.period);
+    const n = list.length;
+    if (n < minBlock) {
+      add('base.consecutive_block', `กลุ่ม ${g} วิชา ${sid} วัน ${day} มี ${n} คาบ (ต้องเรียนต่อเนื่องอย่างน้อยวันละ ${minBlock} คาบ)`, where(list[0].row));
+      continue;
+    }
+    for (let i = 1; i < list.length; i++) {
+      if (list[i].period !== list[i - 1].period + 1) {
+        add('base.consecutive_block', `กลุ่ม ${g} วิชา ${sid} วัน ${day} คาบ ${list[i - 1].period} และ ${list[i].period} ไม่ติดกัน`, where(list[i].row));
+        break;
+      }
+    }
+  }
 
   // ---- เงื่อนไขสวิตช์ 5 ข้อ (ตรวจเฉพาะข้อที่เปิด) ----
   if (enabledRules['room.type_match']) {

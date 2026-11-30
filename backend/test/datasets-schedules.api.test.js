@@ -96,6 +96,23 @@ test('datasets CRUD: import → list → save → updateTable → validate → c
   });
   assert.equal(okDec.status, 200);
   assert.deepEqual(okDec.body.decisions.shared, { '20001-1003': [['G6', 'G7']] });
+
+  // 8. GET /datasets/:id คืน homeroomOptions (ครู + กลุ่ม + suggested + selected) และ sharedCandidates
+  const detail = await reqJson('GET', `/datasets/${datasetId}`, { cookie: u1.cookie });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.homeroomOptions.groups.length, 8);
+  assert.equal(detail.body.homeroomOptions.teachers.length, 19);
+  const g7 = detail.body.homeroomOptions.groups.find((g) => g.group_id === 'G7');
+  assert.deepEqual(g7.selectedTeacherIds, ['T18']);
+  assert.ok(detail.body.sharedCandidates.length > 0);
+
+  // 9. advisorMap ที่ระบุ teacher_id ไม่มีอยู่จริง → 422 UNKNOWN_REFERENCE
+  const badAdv = await reqJson('PUT', `/datasets/${datasetId}/decisions`, {
+    cookie: u1.cookie,
+    body: { datasetVersion: 3, shared: {}, advisorMap: { G7: 'NO_SUCH_TEACHER' } },
+  });
+  assert.equal(badAdv.status, 422);
+  assert.equal(badAdv.body.error.code, 'UNKNOWN_REFERENCE');
 });
 
 test('schedules list, save และ export?format=report', async () => {

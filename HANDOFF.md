@@ -53,6 +53,9 @@ npm run dev               # http://localhost:3000
   - Response `201`: `{ datasetId, version, counts, cleansing, issues }`
 - `GET /api/datasets` → รายการชุดข้อมูลที่บันทึกไว้ (`saved: true`) ของผู้ใช้
   - Response: `[{ datasetId, name, version, createdAt, updatedAt, counts, hasBlockingIssues }]`
+- `GET /api/datasets/:id` → ข้อมูลชุดข้อมูล + ตัวเลือกสำหรับหน้าเลือกเรียนร่วมและครู Homeroom
+  - Response: `{ datasetId, name, version, saved, counts, issues, decisions, sharedCandidates, homeroomOptions: { groups: [{ group_id, group_name, advisorRaw, selectedTeacherIds, suggestedTeacherIds }], teachers: [{ teacher_id, teacher_name, role }] } }`
+  - *(ใช้ `homeroomOptions.teachers` เป็น dropdown ให้ผู้ใช้เลือกครูที่ปรึกษาสำหรับ Homeroom บนหน้าเว็บ แล้วส่งบันทึกผ่าน `PUT /api/datasets/:id/decisions`)*
 - `POST /api/datasets/:id/save` `{ name }` → `200 { datasetId, version, name }`
 - `PUT /api/datasets/:id/tables/:type` `{ columns, rows }` → `200 { datasetId, version, type, counts, issues }` *(เพิ่ม `version` อัตโนมัติ)*
 - `POST /api/datasets/:id/validate` → `200 { datasetId, version, counts, cleansing, issues }` *(เพิ่ม `version` อัตโนมัติ)*
@@ -97,7 +100,7 @@ npm run dev               # http://localhost:3000
 - `GET /api/schedules/:id` → `{ scheduleId, datasetId, events: [{ eventId, subject_id, kind, teacher_id, room_id, timeslot_id, group_ids }] }`
   - ⚠️ **ข้อสำคัญสำหรับ Frontend:** `room_id` ของคาบ `homeroom` และ `activity` จะเป็น `null` — หน้าตาราง/ส่งออกต้องรองรับ `room_id == null` (ไม่แสดง error)
   - ⚠️ คาบเรียนร่วมจะเป็น 1 event ที่มี `group_ids` หลายตัว (ห้ามตัวตรวจหน้าเว็บนับว่าชน)
-- `POST /api/schedules/:id/validate` → `200 { valid, rules: [{ id, name, severity, pass, violations, examples }] }` *(คืนครบ 8 ข้อฐาน + เงื่อนไขสวิตช์ที่เปิดใช้)*
+- `POST /api/schedules/:id/validate` → `200 { valid, rules: [{ id, name, severity, pass, violations, examples }] }` *(คืนครบ 9 ข้อฐาน — รวม `base.consecutive_block` วิชาเดียวกันเรียนต่อเนื่องอย่างน้อยวันละ 2 คาบ เกิน 3 คาบได้ — + เงื่อนไขสวิตช์ที่เปิดใช้)*
 - `POST /api/schedules/:id/save` `{ name }` → `200 { scheduleId, name }`
 - `GET /api/schedules/:id/export?format=csv` → ดาวน์โหลด `output.csv` (5 คอลัมน์เป๊ะ: `group_id,timeslot_id,subject_id,teacher_id,room_id`)
 - `GET /api/schedules/:id/export?format=report` → ดาวน์โหลด `report.md`

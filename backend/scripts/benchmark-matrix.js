@@ -36,7 +36,7 @@ const SAMPLE_SHARED = {
 
 const toObj = (t) => t.rows.map((r) => Object.fromEntries(t.columns.map((c, i) => [c, r[i]])));
 
-function buildPayloadFor(tables, enabledIds, seed = 1) {
+function buildPayloadFor(tables, enabledIds, seed = 1, workers = 4) {
   const rules = Object.fromEntries(enabledIds.map((id) => [id, true]));
   const useShared = rules['class.shared_groups'] === true;
   const { events } = buildEvents(tables, { shared: useShared ? SAMPLE_SHARED : {} });
@@ -71,7 +71,7 @@ function buildPayloadFor(tables, enabledIds, seed = 1) {
       homeroom: RULES_CONFIG.homeroom,
       activity: RULES_CONFIG.activity,
     },
-    params: { timeLimit: 30, seed, workers: 4 },
+    params: { timeLimit: 30, seed, workers },
   };
 }
 
@@ -115,8 +115,8 @@ res['peakRamMb'] = peak_mb()
 json.dump(res, sys.stdout, ensure_ascii=False)
 `;
 
-function runCase(tables, name, enabledIds, seed = 1) {
-  const payload = buildPayloadFor(tables, enabledIds, seed);
+function runCase(tables, name, enabledIds, seed = 1, workers = 4) {
+  const payload = buildPayloadFor(tables, enabledIds, seed, workers);
   const t0 = performance.now();
   const r = spawnSync(PY, ['-c', PY_HARNESS, WORKER_DIR], {
     input: JSON.stringify(payload),
@@ -157,10 +157,10 @@ export function runMatrix() {
   }
   cases.push({ name: 'all (เปิดครบ 5 ข้อ)', ids: [...ALL_IDS] });
 
-  const results = cases.map((c) => runCase(tables, c.name, c.ids, 1));
-  const repeat = runCase(tables, 'all (repeat seed=1)', [...ALL_IDS], 1);
+  const results = cases.map((c) => runCase(tables, c.name, c.ids, 1, 4));
+  const repeat = runCase(tables, 'all (repeat seed=1)', [...ALL_IDS], 1, 4);
   const allCase = results.at(-1);
-  const reproducible = JSON.stringify(allCase.events) === JSON.stringify(repeat.events);
+  const reproducible = allCase.events.length > 0 && JSON.stringify(allCase.events) === JSON.stringify(repeat.events);
 
   return { results, reproducible };
 }

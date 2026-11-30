@@ -19,7 +19,11 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
     slots = data["timeslots"]
     usable = [s for s in slots if int(s["period"]) != cfg["lunchPeriod"]]
     days = sorted({s["day"] for s in usable}, key=[s["day"] for s in slots].index)
-    by_day = {d: [s["timeslot_id"] for s in usable if s["day"] == d] for d in days}
+    day_slots = {
+        d: sorted([s for s in usable if s["day"] == d], key=lambda x: int(x["period"]))
+        for d in days
+    }
+    by_day = {d: [s["timeslot_id"] for s in day_slots[d]] for d in days}
     slot_map = {s["timeslot_id"]: s for s in usable}
     events = data["events"]
 
@@ -103,6 +107,35 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
                 v[eid, sid] = m.NewBoolVar(f"v_{eid}_{sid}")
             m.Add(sum(v[eid, s["timeslot_id"]] for s in allowed) == e["periods"])
 
+    # Hard Constraint: วิชาที่มี >= 2 คาบ ต้องเรียนต่อเนื่องติดกันอย่างน้อยวันละ 2 คาบ (เกิน 3 คาบได้ ไม่ข้ามพักเที่ยง และไม่เหลือเศษ 1 คาบ)
+    min_block = int(cfg.get("minBlockPerDay", 2))
+    for e in events:
+        if e.get("isHomeroom") or e["periods"] < min_block:
+            continue
+        eid = e["eventId"]
+        for d in days:
+            d_slots = [s for s in day_slots[d] if (eid, s["timeslot_id"]) in v]
+            if not d_slots:
+                continue
+            if len(d_slots) < min_block:
+                for s in d_slots:
+                    m.Add(v[eid, s["timeslot_id"]] == 0)
+                continue
+            active_d = m.NewBoolVar(f"act_{eid}_{d}")
+            d_vars = [v[eid, s["timeslot_id"]] for s in d_slots]
+            m.Add(sum(d_vars) >= min_block * active_d)
+            m.Add(sum(d_vars) <= len(d_slots) * active_d)
+            starts = []
+            for k, s in enumerate(d_slots):
+                st_k = m.NewBoolVar(f"st_{eid}_{d}_{k}")
+                is_cont = k > 0 and int(s["period"]) == int(d_slots[k - 1]["period"]) + 1
+                if is_cont:
+                    m.Add(v[eid, s["timeslot_id"]] - v[eid, d_slots[k - 1]["timeslot_id"]] <= st_k)
+                else:
+                    m.Add(v[eid, s["timeslot_id"]] <= st_k)
+                starts.append(st_k)
+            m.Add(sum(starts) <= active_d)
+
     # กลุ่มไม่ชน + ไม่เกิน N คาบ/วัน/กลุ่ม
     by_group = defaultdict(list)
     for e in events:
@@ -172,6 +205,7 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
     solver.parameters.max_time_in_seconds = time_limit
     solver.parameters.random_seed = seed
     solver.parameters.num_workers = workers
+    solver.parameters.interleave_search = True
     t1 = time.perf_counter()
     st = solver.Solve(m)
     search = time.perf_counter() - t1
