@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { TriangleAlert } from 'lucide-vue-next'
-import { dayLabel, fmtTime, layoutDay, blockStyle } from '../lib/timetable.js'
+import { dayLabel, fmtTime, layoutDay, blockStyle, blockTime } from '../lib/timetable.js'
 
 const props = defineProps({
   grid: { type: Object, required: true },
@@ -27,11 +27,11 @@ function lines(b) {
 </script>
 
 <template>
-  <div class="overflow-x-auto">
-    <table class="w-full min-w-[56rem] border-separate border-spacing-1.5 text-center" aria-label="ตารางสอน">
+  <div class="@container">
+    <table class="hidden @min-[48rem]:table w-full table-fixed border-separate border-spacing-1 text-center [overflow-wrap:anywhere]" aria-label="ตารางสอน">
       <thead>
         <tr>
-          <th scope="col" class="w-24 rounded-md bg-primary-600 px-2 py-1.5 text-sm font-semibold text-white">วัน / เวลา</th>
+          <th scope="col" class="w-16 rounded-md bg-primary-600 px-2 py-1.5 text-sm font-semibold text-white">วัน / เวลา</th>
           <th v-for="p in grid.periods" :key="p" scope="col" class="rounded-md bg-primary-100 px-1 py-1.5 text-xs font-medium text-primary-900"
             :class="grid.breaks.has(p) ? '!bg-slate-100 !text-slate-600' : ''">
             <span class="block text-sm font-semibold">คาบ {{ p }}</span>
@@ -61,5 +61,21 @@ function lines(b) {
         </tr>
       </tbody>
     </table>
+    <div class="grid gap-4 @min-[48rem]:hidden">
+      <section v-for="r in rows" :key="r.day">
+        <h3 class="mb-1 font-semibold text-primary-900">{{ dayLabel(r.day) }}</h3>
+        <div class="grid gap-1">
+          <template v-for="(c, ci) in r.cells" :key="ci">
+            <button v-if="c.type === 'block'" type="button" class="rounded-md border px-3 py-2 text-left [overflow-wrap:anywhere]"
+              :style="blockStyle(hues.get(String(c.block.subject_id)))" @click="$emit('pick', c.block)">
+              <span class="block text-xs">คาบ {{ grid.periods[c.block.startIdx] }}<template v-if="c.span > 1">–{{ grid.periods[c.block.startIdx + c.span - 1] }}</template> · {{ blockTime(c.block, grid).start }}–{{ blockTime(c.block, grid).end }}</span>
+              <strong>{{ n(names.subject, c.block.subject_id) }}</strong>
+              <span class="block text-xs">{{ lines(c.block).join(' · ') }}</span>
+            </button>
+            <p v-else class="rounded-md bg-slate-50 px-3 py-1 text-xs text-slate-600">คาบ {{ c.period }} · {{ c.type === 'break' ? 'พักรับประทานอาหาร' : 'ว่าง' }}</p>
+          </template>
+        </div>
+      </section>
+    </div>
   </div>
 </template>

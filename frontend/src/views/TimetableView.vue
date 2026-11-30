@@ -104,7 +104,7 @@ async function downloadPng() {
 </script>
 
 <template>
-  <main class="page">
+  <main class="page w-full max-w-none">
     <h1 class="page-title">ดูตารางสอน</h1>
     <p class="page-lead">เลือกมุมมองและรายการที่ต้องการดู</p>
 
