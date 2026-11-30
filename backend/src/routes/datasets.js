@@ -25,12 +25,6 @@ export function datasetRoutes({ adapter }) {
     res.sendStatus(204);
   });
 
-  r.get('/:id', async (req, res) => {
-    const ds = assertOwner(req, await adapter.get(`datasets/${req.params.id}`), 'ชุดข้อมูล');
-    res.json({ datasetId: req.params.id, version: ds.version, name: ds.name, files: ds.raw,
-      issues: ds.issues ?? [], cleansing: ds.cleansing ?? [], decisions: ds.decisions ?? {} });
-  });
-
   // POST /datasets/import
   r.post('/import', async (req, res) => {
     const out = await importDataset({ adapter, userId: req.user.id, body: req.body });

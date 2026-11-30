@@ -150,6 +150,8 @@ export async function getDatasetDetail({ adapter, req, datasetId }) {
     name: ds.name ?? null,
     version: ds.version ?? 1,
     saved: Boolean(ds.saved),
+    files: ds.raw ?? [],
+    cleansing: ds.cleansing ?? [],
     counts: ds.counts ?? {},
     issues: ds.issues ?? [],
     decisions: {
