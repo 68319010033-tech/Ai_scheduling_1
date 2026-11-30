@@ -53,7 +53,7 @@ test('GET ที่ต้อง auth ไม่ส่ง cookie → 401', async (
 
 test('ล็อกอินแล้วถึง handler → 501 NOT_IMPLEMENTED (โครงยังไม่มี logic)', async () => {
   const { cookie } = await t.login();
-  await expectErr(await post('/datasets/import', { cookie }), 501, 'NOT_IMPLEMENTED');
+  await expectErr(await post('/solve-jobs', { cookie, headers: { 'Idempotency-Key': 'abcdefgh-1' } }), 501, 'NOT_IMPLEMENTED');
   await expectErr(await fetch(t.base + '/rules', { headers: { Cookie: cookie } }), 501, 'NOT_IMPLEMENTED');
 });
 
@@ -67,7 +67,7 @@ test('token ปลอม / หมดอายุ / ลงนามผิดค�
 
 test('session ถูกเพิกถอน (logout) → 401 ทันที', async () => {
   const { cookie, sid } = await t.login('u2');
-  await expectErr(await post('/datasets/import', { cookie }), 501, 'NOT_IMPLEMENTED');
+  await expectErr(await post('/solve-jobs', { cookie, headers: { 'Idempotency-Key': 'abcdefgh-2' } }), 501, 'NOT_IMPLEMENTED');
   await revokeSession(t.adapter, sid);
   await expectErr(await post('/datasets/import', { cookie }), 401, 'UNAUTHENTICATED');
 });

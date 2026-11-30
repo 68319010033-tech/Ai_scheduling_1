@@ -19,7 +19,7 @@ export function createApiRouter({ config, adapter }) {
 
   api.use(originCheck(config));
   api.use('/auth', authRoutes({ auth, config, adapter }));
-  api.use('/datasets', auth, json, datasetRoutes());
+  api.use('/datasets', auth, json, datasetRoutes({ adapter }));
   api.use('/rules', auth, ruleRoutes());
   api.use('/solve-jobs', auth, json, solveJobRoutes());
   api.use('/schedules', auth, json, scheduleRoutes());
