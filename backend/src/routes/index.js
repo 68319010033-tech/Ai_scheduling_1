@@ -23,6 +23,8 @@ export function createApiRouter({ config, adapter }) {
   api.use('/rules', auth, ruleRoutes());
   api.use('/solve-jobs', auth, json, solveJobRoutes());
   api.use('/schedules', auth, json, scheduleRoutes());
+  api.use('/solve-jobs', auth, json, solveJobRoutes({ jobStore }));
+  api.use('/schedules', auth, json, scheduleRoutes({ adapter }));
 
   api.use(apiNotFound());
   return api;

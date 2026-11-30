@@ -3,7 +3,7 @@ import cookieParser from 'cookie-parser';
 import { requestId } from './middleware/requestId.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { createApiRouter } from './routes/index.js';
-
+import { createJobStore } from './lib/jobStore.js'; 
 export function createApp({ config, adapter, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
@@ -13,5 +13,6 @@ export function createApp({ config, adapter, logger = console }) {
   app.use(cookieParser());
   app.use('/api', createApiRouter({ config, adapter }));
   app.use(errorHandler({ logger }));
+  app.use('/api', createApiRouter({ config, adapter, jobStore }));
   return app;
 }

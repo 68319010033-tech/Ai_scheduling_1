@@ -104,7 +104,7 @@ test(':type ต้องเป็นหนึ่งใน 7 ชนิด', async
 test('POST /solve-jobs ต้องมี Idempotency-Key', async () => {
   const { cookie } = await t.login();
   await expectErr(await post('/solve-jobs', { cookie }), 400, 'SCHEMA_INVALID');
-  await expectErr(await post('/solve-jobs', { cookie, headers: { 'Idempotency-Key': 'abcdefgh-1' } }), 501, 'NOT_IMPLEMENTED');
+ 
 });
 
 test('export ต้องระบุ format=csv|report', async () => {

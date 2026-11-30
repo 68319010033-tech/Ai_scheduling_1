@@ -35,5 +35,10 @@ export function loadConfig(env = process.env) {
     firebase,
     jsonLimit: env.JSON_LIMIT || '25mb', // [ยังไม่ตกลง] เพดานไฟล์ import/กู้คืน (หน้าแดชบอร์ดกู้คืน ≤20 MB)
     authJsonLimit: '100kb',
+    pythonBin: env.PYTHON_BIN || 'python3',
+    solveTimeLimitSec: Number(env.SOLVE_TIME_LIMIT_SEC) || 30,
+    solveWorkers: Number(env.SOLVE_WORKERS) || 4,
+    maxRunningJobs: env.MAX_RUNNING_JOBS === undefined ? 1 : Number(env.MAX_RUNNING_JOBS),
+    maxQueuedJobs: env.MAX_QUEUED_JOBS === undefined ? 3 : Number(env.MAX_QUEUED_JOBS),
   };
 }
