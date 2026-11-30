@@ -2,6 +2,7 @@ import { ApiError } from '../lib/errors.js'
 
 const delay = (ms = 300) => new Promise((r) => setTimeout(r, ms))
 let loggedIn = false
+let imported = []
 const jobs = {}
 
 const RULES = [
@@ -21,6 +22,32 @@ const SCHEDULE = {
     ],
 }
 
+const csv = (rows) => '\uFEFF' + rows.map((r) => r.map((v) => {
+    const s = String(v ?? '')
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+}).join(',')).join('\r\n') + '\r\n'
+
+/** ไฟล์ดาวน์โหลดจำลอง */
+export async function download(path) {
+    await delay()
+    if (!loggedIn) throw new ApiError('UNAUTHORIZED', 401)
+    const file = (text, filename) => ({ blob: new Blob([text], { type: 'text/plain;charset=utf-8' }), filename })
+    if (path === '/schedules/s1/export?format=csv') {
+        const rows = SCHEDULE.events.flatMap((e) => e.group_ids.map((g) => [g, e.timeslot_id, e.subject_id, e.teacher_id, e.room_id]))
+        return file(csv([['group_id', 'timeslot_id', 'subject_id', 'teacher_id', 'room_id'], ...rows]), 'output.csv')
+    }
+    if (path === '/schedules/s1/export?format=report') return file('# รายงาน (ข้อมูลจำลอง)\n', 'report.md')
+    if (path === '/datasets/d1/cleaning-log') {
+        return file(csv([['file', 'row', 'column', 'action', 'source'], ['room', 5, 'room_type', 'trim', 'auto']]), 'cleaning_log.csv')
+    }
+    const m = path.match(/^\/datasets\/d1\/cleaned\/(\w+)$/)
+    if (m) {
+        const f = imported.find((x) => x.type === m[1])
+        return file(csv(f ? [f.headers, ...f.rows] : [['ข้อมูลจำลอง: ยังไม่ได้ส่งไฟล์เข้า mock']]), m[1] + '.csv')
+    }
+    throw new ApiError('NOT_FOUND', 404)
+}
+
 export async function handle(method, path, body) {
     await delay()
     const route = `${method} ${path.split('?')[0]}`
@@ -37,6 +64,7 @@ export async function handle(method, path, body) {
     if (route === 'GET /rules') return RULES
 
     if (route === 'POST /datasets/import') {
+        imported = body?.files || []
         return {
             datasetId: 'd1', version: 1,
             counts: { teacher: 18, student_group: 8, room: 21, subject: 41, teach: 60, register: 65, timeslot: 60 },
