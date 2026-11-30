@@ -9,7 +9,7 @@ import { RULES_CONFIG } from '../rules.config.js';
 // 1 event = 1 คาบ (เรียนร่วม = หลาย group_ids) → 1 แถวต่อกลุ่ม ตามสัญญา output.csv
 export const eventsToRows = (events) =>
   events
-    .flatMap((e) => e.group_ids.map((g) => ({ group_id: g, timeslot_id: e.timeslot_id, subject_id: e.subject_id, teacher_id: e.teacher_id, room_id: e.room_id ?? '' })))
+    .flatMap((e) => e.group_ids.map((g) => ({ kind: e.kind, group_id: g, timeslot_id: e.timeslot_id, subject_id: e.subject_id, teacher_id: e.teacher_id, room_id: e.room_id ?? '' })))
     .sort((a, b) => a.group_id.localeCompare(b.group_id) || Number(a.timeslot_id) - Number(b.timeslot_id));
 
 export function scheduleRoutes({ adapter }) {
@@ -50,7 +50,7 @@ export function scheduleRoutes({ adapter }) {
     const ds = await adapter.get(`datasets/${s.datasetId}`);
     if (!ds) throw new AppError('NOT_FOUND', 'ไม่พบชุดข้อมูลของตารางนี้');
     const rules = s.rules ?? Object.fromEntries((s.enabledRuleIds ?? []).map(id => [id, true]));
-    res.json(validateRows(eventsToRows(s.events), ds.tables, RULES_CONFIG, rules, ds.decisions ?? {}));
+    res.json(validateRows(eventsToRows(s.events), ds.tables, RULES_CONFIG, rules, ds.decisions ?? {}, s.roomPolicy));
   });
 
   // POST /schedules/:id/save — บันทึก + ตั้งชื่อตาราง

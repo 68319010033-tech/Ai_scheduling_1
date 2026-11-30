@@ -20,7 +20,7 @@ const MAX_EXAMPLES = 5;
 const SEP = '\u0000';
 const toObjects = (t) => t.rows.map((r) => Object.fromEntries(t.columns.map((c, i) => [c, r[i]])));
 
-export function validateRows(rows, tables, cfgOrBase = RULES_CONFIG, enabledRules = {}, decisions = {}) {
+export function validateRows(rows, tables, cfgOrBase = RULES_CONFIG, enabledRules = {}, decisions = {}, roomPolicy) {
   const fullCfg = cfgOrBase && 'base' in cfgOrBase ? cfgOrBase : { ...RULES_CONFIG, base: cfgOrBase };
   const base = fullCfg.base;
   if (!base || !Number.isInteger(base.lunchPeriod) || !Number.isInteger(base.maxPeriodsPerDay)) {
@@ -159,6 +159,21 @@ export function validateRows(rows, tables, cfgOrBase = RULES_CONFIG, enabledRule
   }
 
   // ---- เงื่อนไขสวิตช์ 5 ข้อ (ตรวจเฉพาะข้อที่เปิด) ----
+  const lessonAt = new Map();
+  const lessonKey = (r, day, period) => JSON.stringify([r.teacher_id, r.subject_id, day, period]);
+  if (roomPolicy === 'first-period') {
+    for (const r of rows) {
+      const slot = slots.get(r.timeslot_id);
+      if (slot && r.room_id) lessonAt.set(lessonKey(r, slot.day, Number(slot.period)), r);
+    }
+    for (const r of lessonAt.values()) {
+      const slot = slots.get(r.timeslot_id);
+      const prev = lessonAt.get(lessonKey(r, slot.day, Number(slot.period) - 1));
+      if (prev && prev.room_id !== r.room_id) {
+        add('base.consecutive_block', 'คาบต่อเนื่องของวิชาและครูเดียวกันต้องใช้ห้องคาบแรก', where(r));
+      }
+    }
+  }
   if (enabledRules['room.type_match']) {
     const theoryType = fullCfg.roomType?.theoryType ?? 'Theory';
     const roomCounts = new Map(); // group_id+SEP+subject_id -> { th, pr }
@@ -169,7 +184,14 @@ export function validateRows(rows, tables, cfgOrBase = RULES_CONFIG, enabledRule
       const k = r.group_id + SEP + r.subject_id;
       if (!roomCounts.has(k)) roomCounts.set(k, { th: 0, pr: 0, sample: r });
       const rec = roomCounts.get(k);
-      if (String(rm.room_type).trim() === theoryType) rec.th++;
+      const isTheoryRoom = String(rm.room_type).trim() === theoryType;
+      const slot = slots.get(r.timeslot_id);
+      if (roomPolicy === 'first-period' && slot &&
+          !lessonAt.has(lessonKey(r, slot.day, Number(slot.period) - 1)) &&
+          isTheoryRoom !== (r.kind === 'theory')) {
+        add('room.type_match', 'ประเภทห้องไม่ตรงกับคาบแรกของช่วงเรียน', where(r));
+      }
+      if (roomPolicy === 'first-period' ? r.kind === 'theory' : isTheoryRoom) rec.th++;
       else rec.pr++;
     }
     for (const [k, rec] of roomCounts) {

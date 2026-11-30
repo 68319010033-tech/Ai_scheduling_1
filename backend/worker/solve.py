@@ -203,17 +203,15 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
     room_events = [e for e in events if not (e.get("isHomeroom") or e.get("isActivity"))]
     for s in usable:
         sid = s["timeslot_id"]
+        if len(room_events) > len(all_rooms):
+            m.Add(sum(v[e["eventId"], sid] for e in room_events if (e["eventId"], sid) in v) <= len(all_rooms))
         if use_room_type:
-            th_vars = [v_th[e["eventId"], sid] for e in room_events if (e["eventId"], sid) in v_th]
-            pr_vars = [v_pr[e["eventId"], sid] for e in room_events if (e["eventId"], sid) in v_pr]
+            th_vars = [v_th[e["eventId"], sid] for e in room_events if not e["practice"] and (e["eventId"], sid) in v_th]
+            pr_vars = [v_pr[e["eventId"], sid] for e in room_events if not e["theory"] and (e["eventId"], sid) in v_pr]
             if len(th_vars) > len(theory_rooms):
                 m.Add(sum(th_vars) <= len(theory_rooms))
             if len(pr_vars) > len(lab_rooms):
                 m.Add(sum(pr_vars) <= len(lab_rooms))
-        else:
-            r_vars = [v[e["eventId"], sid] for e in room_events if (e["eventId"], sid) in v]
-            if len(r_vars) > len(all_rooms):
-                m.Add(sum(r_vars) <= len(all_rooms))
 
     # Soft Constraints (ทำใน Step 2 หลังหาคำตอบที่ผ่านทุก Hard Constraint ได้แล้ว):
     # 1) พยายามไม่เกินคาบ maxPreferredPeriod (ค่าเริ่มต้น 10) — โทษสูงมาก เพื่อไม่ให้ลงคาบ 11-12 เว้นแต่จำเป็นจริงๆ
@@ -318,55 +316,57 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
     def lesson_key(e):
         return (e["subject_id"], teacher_of[e["eventId"]])
 
-    # With times and teachers fixed, group compatible theory/practice periods
-    # into runs while preserving each event's quota and each slot's room capacity.
+    # Keep lesson kind independent from the room type inherited from a run's first period.
+    actual_kind = {}
     if use_room_type:
         room_model = cp_model.CpModel()
-        theory_at = {}
-        per_event = defaultdict(list)
-        switches = []
+        kind_flags = defaultdict(list)
+        pool_at = {}
+        changes = []
         for day in days:
             previous = {}
             previous_period = None
             for slot in day_slots[day]:
                 sid = slot["timeslot_id"]
                 period = int(slot["period"])
-                if previous_period != period - 1:
+                if period != (previous_period or 0) + 1:
                     previous = {}
                 current = {}
-                flags = []
-                for is_theory, placements in [(1, placed_th[sid]), (0, placed_pr[sid])]:
+                pools = []
+                for original_kind, placements in [(1, placed_th[sid]), (0, placed_pr[sid])]:
                     for e in placements:
                         eid = e["eventId"]
-                        flag = room_model.NewBoolVar("") if e["theory"] and e["practice"] else is_theory
-                        if not isinstance(flag, int):
-                            room_model.AddHint(flag, is_theory)
-                        theory_at[eid, sid] = flag
-                        per_event[eid].append(flag)
-                        flags.append(flag)
+                        kind = original_kind
+                        if e["theory"] and e["practice"]:
+                            kind = room_model.NewBoolVar("")
+                            room_model.AddHint(kind, original_kind)
+                            changes.append(1 - kind if original_kind else kind)
+                        actual_kind[eid, sid] = kind
+                        kind_flags[eid].append(kind)
                         key = lesson_key(e)
-                        if key in previous:
-                            changed = room_model.NewBoolVar("")
-                            room_model.Add(flag == previous[key]).OnlyEnforceIf(changed.Not())
-                            switches.append(changed)
-                        current[key] = flag
-                room_model.Add(sum(flags) <= len(theory_rooms))
-                room_model.Add(len(flags) - sum(flags) <= len(lab_rooms))
+                        pool = previous.get(key, kind)
+                        current[key] = pool
+                        pool_at[eid, sid] = pool
+                        pools.append(pool)
+                room_model.Add(sum(pools) <= len(theory_rooms))
+                room_model.Add(len(pools) - sum(pools) <= len(lab_rooms))
                 previous, previous_period = current, period
-        if switches:
-            for e in room_events:
-                room_model.Add(sum(per_event[e["eventId"]]) == e["theory"])
-            room_model.Minimize(sum(switches))
-            room_solver = cp_model.CpSolver()
-            room_solver.parameters.num_workers = 1
-            room_solver.parameters.max_time_in_seconds = 1
-            if room_solver.Solve(room_model) in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-                for sid in slot_map:
-                    lessons = placed_th[sid] + placed_pr[sid]
-                    placed_th[sid], placed_pr[sid] = [], []
-                    for e in lessons:
-                        target = placed_th if room_solver.Value(theory_at[e["eventId"], sid]) else placed_pr
-                        target[sid].append(e)
+        for e in room_events:
+            room_model.Add(sum(kind_flags[e["eventId"]]) == e["theory"])
+        room_model.Minimize(sum(changes))
+        room_solver = cp_model.CpSolver()
+        room_solver.parameters.num_workers = 1
+        room_solver.parameters.max_time_in_seconds = 3
+        if room_solver.Solve(room_model) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            return {**out, "status": "UNKNOWN"}
+        for sid in slot_map:
+            lessons = placed_th[sid] + placed_pr[sid]
+            placed_th[sid], placed_pr[sid] = [], []
+            for e in lessons:
+                pos = (e["eventId"], sid)
+                pool = placed_th if room_solver.Value(pool_at[pos]) else placed_pr
+                pool[sid].append(e)
+                actual_kind[pos] = "theory" if room_solver.Value(actual_kind[pos]) else "practice"
 
     def _assign_sticky_rooms(event_list, room_pool, prev_room_map):
         used = set()
@@ -403,7 +403,7 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
                 for e in placed_th[sid]:
                     k = slot_of[e["eventId"]].index(sid)
                     out_events.append({
-                        "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": "theory",
+                        "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": actual_kind[e["eventId"], sid],
                         "teacher_id": teacher_of[e["eventId"]], "room_id": prev_th[lesson_key(e)],
                         "timeslot_id": sid, "group_ids": e["group_ids"],
                     })
@@ -411,7 +411,7 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
                 for e in placed_pr[sid]:
                     k = slot_of[e["eventId"]].index(sid)
                     out_events.append({
-                        "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": "practice",
+                        "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": actual_kind[e["eventId"], sid],
                         "teacher_id": teacher_of[e["eventId"]], "room_id": prev_pr[lesson_key(e)],
                         "timeslot_id": sid, "group_ids": e["group_ids"],
                     })

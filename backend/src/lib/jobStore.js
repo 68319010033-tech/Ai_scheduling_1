@@ -205,7 +205,7 @@ if (state.cancelled) return finish(jobId, { status: 'cancelled' });
           const scheduleId = randomUUID();
           await adapter.set(`schedules/${scheduleId}`, {
             ownerId: job.ownerId, datasetId: job.datasetId, datasetVersion: job.datasetVersion,
-            enabledRuleIds: job.enabledRuleIds ?? [], jobId, createdAt: Date.now(), events,
+            roomPolicy: 'first-period', enabledRuleIds: job.enabledRuleIds ?? [], jobId, createdAt: Date.now(), events,
           });
           return await finish(jobId, { status: 'succeeded', solver, scheduleId });
         }

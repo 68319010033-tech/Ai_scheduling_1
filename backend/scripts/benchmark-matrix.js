@@ -130,7 +130,7 @@ function runCase(tables, name, enabledIds, seed = 1, workers = 4) {
   const out = JSON.parse(r.stdout);
   const rulesObj = Object.fromEntries(enabledIds.map((id) => [id, true]));
   const val = out.events
-    ? validateRows(eventsToRows(out.events), tables, RULES_CONFIG, rulesObj, { shared: SAMPLE_SHARED, advisorMap: SAMPLE_ADVISOR_MAP })
+    ? validateRows(eventsToRows(out.events), tables, RULES_CONFIG, rulesObj, { shared: SAMPLE_SHARED, advisorMap: SAMPLE_ADVISOR_MAP }, 'first-period')
     : { valid: false, rules: [] };
   const passCount = val.rules.filter((x) => x.pass).length;
   return {
