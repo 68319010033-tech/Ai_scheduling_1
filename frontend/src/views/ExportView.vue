@@ -8,6 +8,7 @@ import { useDatasetStore } from '../stores/dataset.js'
 import { useJobStore } from '../stores/job.js'
 import { TYPES } from '../lib/detectFileType.js'
 import RuleResults from '../components/RuleResults.vue'
+import PrintModal from '../components/PrintModal.vue'
 
 const CSV_HEADER = 'group_id,timeslot_id,subject_id,teacher_id,room_id'
 
@@ -25,6 +26,7 @@ const checkError = ref('')
 const busy = ref('')
 const done = ref('')
 const fileError = ref('')
+const printOpen = ref(false)
 
 const datasetId = computed(() => schedule.value?.datasetId || '')
 const datasetName = computed(() => (ds.datasetId === datasetId.value && ds.savedName) || datasetId.value)
@@ -155,8 +157,9 @@ async function download({ key, path, name }) {
 
         <section class="product-card mt-6">
           <h2 class="section-title">ตารางสอน (PDF)</h2>
-          <p class="mt-1 text-sm text-slate-600">เปิดหน้าพิมพ์ แล้วเลือกปลายทางเป็น “บันทึกเป็น PDF”</p>
-          <RouterLink :to="{ path: '/print', query: { schedule: scheduleId } }" class="product-button mt-3">พิมพ์ / บันทึก PDF</RouterLink>
+          <p class="mt-1 text-sm text-slate-600">เปิดหน้าต่างดูข้อมูลเป็นรายการแยกตามวัน แล้วเลือกปลายทางเป็น “บันทึกเป็น PDF”</p>
+          <button type="button" class="product-button mt-3" @click="printOpen = true">ดูข้อมูล / บันทึก PDF</button>
+          <PrintModal v-model="printOpen" :schedule="schedule" />
         </section>
 
         <section class="product-card mt-6">
