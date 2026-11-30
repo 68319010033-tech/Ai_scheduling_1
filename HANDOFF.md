@@ -35,3 +35,10 @@ npm run dev               # http://localhost:3000   · npm test = เทสต�
 - handler จริงทั้งหมด (ตอนนี้ stub) — ลำดับแนะนำ: adapter Firebase → auth (register/login/me/logout/refresh + `create-user` script สำหรับกรรมการ) → datasets/import + cleanse → link/events → worker CP-SAT
 - rate limit ล็อกอิน/OTP · ที่เก็บ Idempotency-Key จริง · `worker/` (Python) ยังไม่ได้สร้าง
 - ⚠️ ก่อน Song ต่อ API จริง: ถ้าจะเปลี่ยนรูป request/response ให้แก้หมวด 7 ก่อน แล้วแจ้งกัน
+
+## Auth (พร้อมใช้แล้ว)
+- POST /auth/login {email,password} → 200 {user:{id,email,name,role}} + ตั้ง cookie เอง · ผิด → 401 "อีเมลหรือรหัสผ่านไม่ถูกต้อง" · ผิด 5 ครั้ง/อีเมล = HTTP 429 code FORBIDDEN details[0].retryAfterSec
+- GET /auth/me → {user} (ใช้ยืนยันหลังล็อกอินก่อนเข้าแอป) · POST /auth/logout → {ok:true}
+- POST /auth/refresh → {ok:true} หมุน cookie · ⚠️ เรียกทีละครั้งเท่านั้น (single-flight): ถ้ายิง 2 ครั้งพร้อมกัน ครั้งที่ 2 จะถูกมองว่าใช้ token ซ้ำ แล้ว session ถูกปิด
+- GET /auth/config → {passwordLogin,selfRegister,otp,google} ใช้ซ่อน/แสดงปุ่ม (ตอนนี้ selfRegister/otp/google = false)
+- register/otp/google/reset ยังเป็น 501
