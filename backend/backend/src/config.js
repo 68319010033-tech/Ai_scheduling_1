@@ -1,0 +1,32 @@
+// โหลด/ตรวจ env ครั้งเดียวตอนเริ่ม · production ขาดค่าสำคัญ = ล้มทันที ไม่ fallback เงียบๆ
+const DEV_ORIGIN = 'http://localhost:5173'; // Vite dev server
+
+export function loadConfig(env = process.env) {
+  const nodeEnv = env.NODE_ENV || 'development';
+  const prod = nodeEnv === 'production';
+
+  const missing = [];
+  const need = (k) => {
+    if (!env[k]) missing.push(k);
+    return env[k];
+  };
+
+  const appOrigin = prod ? need('APP_ORIGIN') : env.APP_ORIGIN || DEV_ORIGIN;
+  const jwtSecret = prod ? need('JWT_SECRET') : env.JWT_SECRET || 'dev-only-secret-not-for-production';
+  if (missing.length) throw new Error(`ขาดตัวแปรสภาพแวดล้อม: ${missing.join(', ')}`);
+  if (prod && jwtSecret.length < 32) throw new Error('JWT_SECRET ต้องยาวอย่างน้อย 32 ตัวอักษร');
+
+  return {
+    nodeEnv,
+    isProduction: prod,
+    port: Number(env.PORT) || 3000, // Render ตั้ง PORT ให้
+    appOrigin,
+    jwtSecret,
+    accessTtlSec: 15 * 60, // [ข้อเสนอ หมวด 6 Auth]
+    refreshTtlSec: 7 * 24 * 60 * 60,
+    // production ต้องเลือกชัด (ค่าเริ่มต้น firebase) · memory ใน production ต้องตั้ง DB_ADAPTER=memory เอง
+    dbAdapter: env.DB_ADAPTER || (prod ? 'firebase' : 'memory'),
+    jsonLimit: env.JSON_LIMIT || '25mb', // [ยังไม่ตกลง] เพดานไฟล์ import/กู้คืน (หน้าแดชบอร์ดกู้คืน ≤20 MB)
+    authJsonLimit: '100kb',
+  };
+}
