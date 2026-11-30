@@ -1,8 +1,9 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { LogOut, Check, Menu, X, House } from 'lucide-vue-next'
 import { useSessionStore } from '../stores/session.js'
+import { useStepAccess } from '../lib/stepAccess.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -17,6 +18,13 @@ const steps = [
 ]
 // ขั้นปัจจุบันจาก URL · ขั้นก่อนหน้า = ผ่านมาแล้ว (บอกตำแหน่ง ไม่ใช่ผลตรวจ)
 const current = computed(() => steps.findIndex((s) => route.path.startsWith(s.to)))
+const { blocked } = useStepAccess()
+// ข้อความเหตุผลของขั้นที่ล็อก (ค่าว่าง = เปิดได้)
+const locks = computed(() => steps.map((s, i) => {
+  if (i === current.value) return ''
+  if (s.to === '/export' && !router.hasRoute('export')) return 'หน้านี้ยังไม่เปิดใช้'
+  return blocked(s.to)?.reason || ''
+}))
 const initial = computed(() => (session.user?.name || session.user?.email || '?').trim().charAt(0).toUpperCase())
 
 const open = ref(false)
@@ -75,9 +83,11 @@ async function logout() {
           <!-- เส้นเชื่อม: ขั้นตอนเป็นลำดับจริง -->
           <span v-if="i < steps.length - 1" class="absolute left-[1.625rem] top-[2.375rem] h-[calc(100%-1.75rem)] w-px"
             :class="i < current ? 'bg-primary-500' : 'bg-white/15'" aria-hidden="true" />
-          <RouterLink :to="s.to" :aria-current="i === current ? 'step' : undefined"
+          <component :is="locks[i] ? 'span' : RouterLink" :to="locks[i] ? undefined : s.to"
+            :aria-current="i === current ? 'step' : undefined"
+            :aria-disabled="locks[i] ? 'true' : undefined" :title="locks[i] || undefined"
             class="relative flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-150"
-            :class="i === current ? 'bg-white text-primary-900' : 'hover:bg-white/10'">
+            :class="i === current ? 'bg-white text-primary-900' : locks[i] ? 'cursor-not-allowed opacity-40' : 'hover:bg-white/10'">
             <span class="grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums"
               :class="i === current ? 'bg-primary-700 text-white' : i < current ? 'bg-primary-500 text-white' : 'border border-white/30 text-primary-200'">
               <Check v-if="i < current" :size="13" :stroke-width="3" aria-label="ผ่านมาแล้ว" />
@@ -87,7 +97,7 @@ async function logout() {
               <span class="block" :class="i === current ? 'font-semibold' : ''">{{ s.label }}</span>
               <span v-if="i === current" class="mt-0.5 block text-xs text-slate-600">{{ s.hint }}</span>
             </span>
-          </RouterLink>
+          </component>
         </li>
       </ol>
     </nav>

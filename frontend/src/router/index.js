@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useSessionStore } from '../stores/session.js'
+import { useStepAccess } from '../lib/stepAccess.js'
 
 const ALLOWED_NEXT = ['/', '/upload', '/validate', '/generate', '/timetable', '/export']
 export const safeNext = (n) => (ALLOWED_NEXT.includes(String(n || '').split('?')[0]) ? String(n) : '/')
@@ -22,6 +23,11 @@ router.beforeEach(async (to) => {
   if (!session.checked) await session.fetchMe()
   if (to.meta.public) return session.user ? { path: '/' } : true
   if (!session.user) return { name: 'login', query: { next: to.fullPath } }
+  const { blocked, scheduleId } = useStepAccess()
+  const lock = blocked(to.path, to.query)
+  if (lock) return { path: lock.to }
+  if (to.path === '/timetable' && !to.query.schedule && scheduleId())
+    return { path: '/timetable', query: { schedule: scheduleId() } }
 })
 
 export default router
