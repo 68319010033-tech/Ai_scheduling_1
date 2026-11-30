@@ -1,3 +1,4 @@
+import { csv } from '../lib/csv.js'
 import { ApiError } from '../lib/errors.js'
 
 const delay = (ms = 300) => new Promise((r) => setTimeout(r, ms))
@@ -22,11 +23,6 @@ const SCHEDULE = {
         { eventId: 'e3', subject_id: 'HOMEROOM', kind: 'homeroom', teacher_id: 'T04', room_id: null, timeslot_id: 'TS13', group_ids: ['G1'] }, // ไม่มีห้อง
     ],
 }
-
-const csv = (rows) => '\uFEFF' + rows.map((r) => r.map((v) => {
-    const s = String(v ?? '')
-    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
-}).join(',')).join('\r\n') + '\r\n'
 
 /** ไฟล์ดาวน์โหลดจำลอง */
 export async function download(path) {

@@ -95,7 +95,7 @@ export const useDatasetStore = defineStore('dataset', () => {
                 datasetId.value = res.datasetId
             } else {
                 for (const it of items.value.filter((i) => i.changed)) {
-                    const r = await api.put(`/datasets/${datasetId.value}/tables/${it.type}`, { headers: it.headers, rows: it.rows })
+                    const r = await api.put(`/datasets/${datasetId.value}/tables/${it.type}`, { columns: it.headers, rows: it.rows })
                     version.value = r.version
                 }
                 res = await api.post(`/datasets/${datasetId.value}/validate`, {})

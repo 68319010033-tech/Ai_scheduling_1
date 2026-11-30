@@ -1,3 +1,4 @@
+import { csv } from './csv.js'
 import { ApiError } from './errors.js'
 import * as mock from '../mocks/mockApi.js'
 
@@ -9,6 +10,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // ไฟล์ดาวน์โหลด: คืน blob + ชื่อไฟล์จากเซิร์ฟเวอร์ (ถ้ามี)
 async function asFile(res) {
+    if (res.headers.get('Content-Type')?.includes('application/json')) {
+        const data = await res.json()
+        const columns = data.columns ?? ['file', 'row', 'column', 'action', 'source', 'before', 'after']
+        const rows = data.rows ?? data.cleansing.map(entry => columns.map(column => entry[column]))
+        return { blob: new Blob([csv([columns, ...rows])], { type: 'text/csv;charset=utf-8' }), filename: '' }
+    }
     const m = (res.headers.get('Content-Disposition') || '').match(/filename="?([^";]+)"?/)
     return { blob: await res.blob(), filename: m?.[1] || '' }
 }

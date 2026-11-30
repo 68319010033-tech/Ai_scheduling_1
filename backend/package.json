@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=24.12.0"
   },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
     "test": "node --test \"test/**/*.test.js\"",
-    "create-user": "node scripts/create-user.js",
+    "create-user": "node --env-file-if-exists=.env scripts/create-user.js",
     "firebase-check": "node scripts/firebase-check.js",
     "benchmark": "node scripts/benchmark-matrix.js"
   },

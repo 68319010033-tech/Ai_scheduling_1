@@ -1,5 +1,5 @@
 # Multi-stage Dockerfile (Same-origin: Node.js Express + Python OR-Tools CP-SAT + Frontend static)
-FROM node:20-bookworm-slim AS frontend-build
+FROM node:24-bookworm-slim AS frontend-build
 WORKDIR /app
 COPY . .
 # ถ้ามี frontend/package.json ให้ build อัตโนมัติ (ถ้ายังไม่มีโฟลเดอร์ frontend ให้สร้าง dist ว่างไว้)
@@ -9,7 +9,7 @@ RUN if [ -f frontend/package.json ]; then \
       mkdir -p frontend/dist; \
     fi
 
-FROM node:20-bookworm-slim
+FROM node:24-bookworm-slim
 WORKDIR /app/backend
 
 # ติดตั้ง Python 3 + pip + OR-Tools
