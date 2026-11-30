@@ -9,7 +9,8 @@ const emit = defineEmits(['update:modelValue'])
 const close = () => emit('update:modelValue', false)
 
 const ds = useDatasetStore()
-const mode = ref('group')
+const picked = ref(new Set())
+const perPage = ref(1)
 const closeBtn = ref(null)
 
 const MODES = [
@@ -25,7 +26,7 @@ const names = computed(() => ({
 }))
 const events = computed(() => props.schedule?.events || [])
 const timeslots = computed(() => table('timeslot'))
-const modeInfo = computed(() => MODES.find((m) => m.id === mode.value))
+
 
 // ชื่อวันแสดงตามไฟล์ timeslot (แปลงเฉพาะรหัสอังกฤษให้เป็นไทย เพื่อการแสดงผลเท่านั้น)
 const DAY_CODES = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
@@ -48,12 +49,9 @@ const days = computed(() => {
 const slotById = computed(() => new Map(timeslots.value.map((t) => [String(t.timeslot_id), t])))
 const hhmm = (v) => String(v ?? '').trim().replace(/^(\d{1,2}:\d{2}):\d{2}$/, '$1')
 const groupsOf = (e) => (e.group_ids || (e.group_id != null ? [e.group_id] : [])).map(String)
-const eventHas = (e, id) =>
-  mode.value === 'group' ? groupsOf(e).includes(id) : mode.value === 'teacher' ? String(e.teacher_id) === id : String(e.room_id) === id
-
-function buildDays(id) {
+function buildDays(mode, id) {
   const mine = events.value
-    .filter((e) => eventHas(e, id))
+    .filter(e => mode === 'group' ? groupsOf(e).includes(id) : String(mode === 'teacher' ? e.teacher_id : e.room_id) === id)
     .map((e) => ({ e, slot: slotById.value.get(String(e.timeslot_id)) }))
     .filter((x) => x.slot)
     .sort((a, b) => Number(a.slot.period) - Number(b.slot.period))
@@ -61,7 +59,7 @@ function buildDays(id) {
     const items = []
     for (const { e, slot } of mine.filter((x) => x.slot.day === day)) {
       const p = Number(slot.period)
-      const key = [e.subject_id, e.teacher_id, e.room_id, e.kind, groupsOf(e).slice().sort().join(',')].join('|')
+      const key = [e.subject_id, e.teacher_id, e.room_id, groupsOf(e).slice().sort().join(',')].join('|')
       const last = items[items.length - 1]
       if (last && last.key === key && last.to + 1 === p) {
         last.to = p
@@ -71,7 +69,7 @@ function buildDays(id) {
       const gs = groupsOf(e).map((g) => names.value.group.get(g) || g)
       const teacher = e.teacher_id != null ? names.value.teacher.get(String(e.teacher_id)) || e.teacher_id : '—'
       const room = e.room_id != null ? names.value.room.get(String(e.room_id)) || e.room_id : '—'
-      const extra = mode.value === 'group' ? [teacher, room] : mode.value === 'teacher' ? [gs.join(', ') || '—', room] : [teacher, gs.join(', ') || '—']
+      const extra = mode === 'group' ? [teacher, room] : mode === 'teacher' ? [gs.join(', ') || '—', room] : [teacher, gs.join(', ') || '—']
       items.push({
         key, from: p, to: p, start: hhmm(slot.start), end: hhmm(slot.end),
         subject: names.value.subject.get(String(e.subject_id)) || e.subject_id || '—',
@@ -83,15 +81,30 @@ function buildDays(id) {
 }
 
 // หนึ่งหน้าต่อหนึ่งรายการ เฉพาะที่มีคาบในตาราง
-const sheets = computed(() => {
-  if (!props.modelValue) return []
-  const ids = events.value.flatMap((e) =>
-    mode.value === 'group' ? groupsOf(e) : mode.value === 'teacher' ? [e.teacher_id] : [e.room_id])
-  return [...new Set(ids.filter((id) => id != null).map(String))].sort().map((id) => ({
-    id,
-    name: names.value[mode.value].get(id) || id,
-    days: buildDays(id),
-  }))
+const categories = computed(() => MODES.map(mode => {
+  const counts = new Map()
+  for (const e of events.value) {
+    const ids = mode.id === 'group' ? groupsOf(e) : [mode.id === 'teacher' ? e.teacher_id : e.room_id]
+    for (const id of ids.filter(id => id != null).map(String)) counts.set(id, (counts.get(id) || 0) + 1)
+  }
+  const options = [...counts].map(([id, count]) => ({
+    id, key: mode.id + ':' + id, name: names.value[mode.id].get(id) || id, count, mode,
+  })).sort((a,b) => a.name.localeCompare(b.name,'th',{numeric:true}))
+  return { ...mode, options }
+}))
+function selectCategory(category, on) {
+  for (const item of category.options) {
+    if (on) picked.value.add(item.key)
+    else picked.value.delete(item.key)
+  }
+}
+const sheets = computed(() => categories.value.flatMap(c => c.options)
+  .filter(item => picked.value.has(item.key))
+  .map(item => ({ ...item, days: buildDays(item.mode.id, item.id) })))
+const pages = computed(() => {
+  const result = []
+  for (let i = 0; i < sheets.value.length; i += perPage.value) result.push(sheets.value.slice(i, i + perPage.value))
+  return result
 })
 const periodText = (it) => (it.from === it.to ? 'คาบ ' + it.from : 'คาบ ' + it.from + '–' + it.to)
 const print = () => window.print()
@@ -100,7 +113,7 @@ const onKey = (e) => { if (e.key === 'Escape' && props.modelValue) close() }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 watch(() => props.modelValue, async (open) => {
-  if (open) { await nextTick(); closeBtn.value?.focus() }
+  if (open) { picked.value.clear(); categories.value.forEach(c => selectCategory(c,true)); await nextTick(); closeBtn.value?.focus() }
 })
 </script>
 
@@ -109,24 +122,39 @@ watch(() => props.modelValue, async (open) => {
     <div v-if="modelValue" class="pm-root" @click.self="close">
       <div class="pm-panel" role="dialog" aria-modal="true" aria-labelledby="pm-title">
         <header class="pm-head">
-          <h2 id="pm-title" class="section-title">ตารางสอน (รายการแยกตามวัน)</h2>
+          <h2 id="pm-title" class="section-title">พิมพ์ / บันทึกเป็น PDF</h2>
           <button ref="closeBtn" type="button" class="btn-secondary !min-h-9 !px-2" aria-label="ปิด" @click="close">
             <X :size="18" aria-hidden="true" />
           </button>
         </header>
-        <div class="pm-bar">
-          <select v-model="mode" class="field !mt-0 !w-auto" aria-label="เลือกมุมมอง">
-            <option v-for="m in MODES" :key="m.id" :value="m.id">ตาม{{ m.label }}</option>
-          </select>
-          <button type="button" class="product-button" :disabled="!sheets.length" @click="print">
-            <Printer :size="16" aria-hidden="true" />พิมพ์ / บันทึก PDF ({{ sheets.length }} หน้า)
-          </button>
-          <span class="text-sm text-slate-600">กระดาษ A4 แนวตั้ง หนึ่งรายการต่อหนึ่งหน้า</span>
+        <div class="pm-controls overflow-y-auto p-5 space-y-5">
+          <section v-for="c in categories" :key="c.id">
+            <div class="flex flex-wrap items-center gap-3 text-sm">
+              <strong>ราย{{ c.label }}</strong>
+              <span>เลือก {{ c.options.filter(i => picked.has(i.key)).length }}/{{ c.options.length }}</span>
+              <button class="link" @click="selectCategory(c,true)">เลือกทั้งหมด</button>
+              <button class="link" @click="selectCategory(c,false)">ล้าง</button>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button v-for="i in c.options" :key="i.key" type="button" :aria-pressed="picked.has(i.key)"
+                class="rounded-full border px-3 py-1 text-sm" :class="picked.has(i.key) ? 'bg-emerald-700 text-white border-emerald-700' : 'border-slate-300'"
+                @click="picked.has(i.key) ? picked.delete(i.key) : picked.add(i.key)">{{ i.name }} <small>{{ i.count }} คาบ</small></button>
+            </div>
+          </section>
+          <fieldset><legend class="mb-2 font-semibold">การจัดหน้า</legend>
+            <div class="flex flex-wrap gap-3"><label v-for="n in [1,2]" :key="n" class="rounded-xl border p-3 grow" :class="perPage === n && 'border-emerald-600 bg-emerald-50'">
+              <input type="radio" v-model="perPage" :value="n"> {{ n }} ตารางต่อหน้า · A4 {{ n === 1 ? 'แนวนอน' : 'แนวตั้ง' }}
+            </label></div>
+          </fieldset>
         </div>
-        <p v-if="!timeslots.length" role="alert" class="alert tone-warn mx-4 mb-3">ไม่พบข้อมูลช่วงเวลา กลับไปอัปโหลดข้อมูลก่อน</p>
-        <div class="pm-body">
-          <section v-for="s in sheets" :key="s.id" class="print-sheet">
-            <h3 class="pl-sheet-title">ตารางสอน · {{ modeInfo.label }}: {{ s.name }}</h3>
+        <footer class="pm-bar border-t"><span class="mr-auto" aria-live="polite">เลือก {{ sheets.length }} ตาราง · ประมาณ {{ pages.length }} หน้า</span>
+          <button class="btn-secondary" @click="close">ยกเลิก</button>
+          <button class="product-button" :disabled="!sheets.length || !timeslots.length" @click="print"><Printer :size="16"/> พิมพ์ / บันทึกเป็น PDF</button>
+        </footer>
+        <div class="pm-body" :class="perPage === 1 ? 'pm-landscape' : 'pm-portrait'">
+          <article v-for="(page, index) in pages" :key="index" class="pm-page">
+          <section v-for="s in page" :key="s.key" class="print-sheet">
+            <h3 class="pl-sheet-title">ตารางสอน · {{ s.mode.label }}: {{ s.name }}</h3>
             <div v-for="d in s.days" :key="d.day" class="pl-day">
               <h4 class="pl-day-title">{{ d.label }}</h4>
               <p v-if="!d.items.length" class="pl-empty">ไม่มีคาบเรียน</p>
@@ -134,12 +162,12 @@ watch(() => props.modelValue, async (open) => {
                 <span class="pl-period">{{ periodText(it) }}</span>
                 <span class="pl-time">{{ it.start }}–{{ it.end }}</span>
                 <span class="pl-subject">{{ it.subject }}</span>
-                <span class="pl-extra"><small>{{ modeInfo.cols[0] }}</small> {{ it.extra[0] }}</span>
-                <span class="pl-extra"><small>{{ modeInfo.cols[1] }}</small> {{ it.extra[1] }}</span>
+                <span class="pl-extra"><small>{{ s.mode.cols[0] }}</small> {{ it.extra[0] }}</span>
+                <span class="pl-extra"><small>{{ s.mode.cols[1] }}</small> {{ it.extra[1] }}</span>
               </div>
             </div>
           </section>
-          <p v-if="!sheets.length && timeslots.length" class="pl-empty">ไม่มีคาบในตารางให้แสดง</p>
+          </article>
         </div>
       </div>
     </div>
@@ -167,20 +195,25 @@ watch(() => props.modelValue, async (open) => {
   .pl-subject { grid-column: 1 / -1; }
 }
 
+@media screen { .pm-body { display: none; } }
 @media print {
-  @page { size: A4 portrait; margin: 10mm; }
+  @page pm-wide { size: A4 landscape; margin: 7mm; }
+  @page pm-tall { size: A4 portrait; margin: 7mm; }
+  .pm-landscape { page: pm-wide; }
+  .pm-portrait { page: pm-tall; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body > *:not(.pm-root) { display: none !important; }
   body { background: #fff !important; }
   .pm-root { position: static !important; display: block !important; padding: 0 !important; background: none !important; }
-  .pm-panel { max-width: none !important; max-height: none !important; overflow: visible !important; box-shadow: none !important; border-radius: 0 !important; }
-  .pm-head, .pm-bar { display: none !important; }
+  .pm-panel { display: block !important; max-width: none !important; max-height: none !important; overflow: visible !important; box-shadow: none !important; border-radius: 0 !important; }
+  .pm-head, .pm-bar, .pm-controls { display: none !important; }
   .pm-body { overflow: visible !important; padding: 0 !important; }
   .print-sheet { margin: 0 !important; padding: 0 !important; border: 0 !important; }
-  .print-sheet + .print-sheet { break-before: page; }
+  .pm-page + .pm-page { break-before: page; }
+  .pm-portrait .print-sheet + .print-sheet { margin-top: 3mm !important; }
   .pl-sheet-title { font-size: 1.05rem; margin-bottom: 0.3rem; }
   .pl-day { margin-top: 0.35rem; }
-  .pl-row { grid-template-columns: 4.2rem 6.2rem 1fr 1fr 1fr !important; font-size: 0.8rem; line-height: 1.35; padding: 0.1rem 0.5rem; }
+  .pl-row { grid-template-columns: 4.2rem 6.2rem 1fr 1fr 1fr !important; font-size: 8pt; line-height: 1.16; padding: 0.1mm 1mm; }
   .pl-subject { grid-column: auto !important; }
   .pl-day-title { font-size: 0.85rem; line-height: 1.3; }
   .pl-empty { font-size: 0.75rem; padding: 0.05rem 0.5rem; }
