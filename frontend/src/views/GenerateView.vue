@@ -232,7 +232,11 @@ async function run() {
               <legend class="font-semibold">เลือกครูที่ปรึกษา Homeroom ให้ครบทุกกลุ่ม</legend>
               <label v-for="g in groups" :key="g.group_id" class="text-sm">
                 {{ g.group_name }} ({{ g.group_id }})
-                <select v-model="advisors[g.group_id]" class="field mt-1 w-full">
+                <select v-model="advisors[g.group_id]" required class="field mt-1 w-full border-2"
+                  :aria-invalid="!advisors[g.group_id]?.length"
+                  :class="advisors[g.group_id]?.length
+                    ? 'border-emerald-600 hover:border-emerald-600 focus:border-emerald-600 focus:ring-emerald-200'
+                    : 'border-red-600 hover:border-red-600 focus:border-red-600 focus:ring-red-200'">
                   <option value="">เลือกครูที่ปรึกษา</option>
                   <option v-if="Array.isArray(ds.decisions.advisorMap?.[g.group_id])" :value="ds.decisions.advisorMap[g.group_id]">ใช้ครูที่บันทึกไว้ ({{ ds.decisions.advisorMap[g.group_id].join(', ') }})</option>
                   <option v-for="t in teachers" :key="t.teacher_id" :value="t.teacher_id">{{ t.teacher_name }} ({{ t.teacher_id }})</option>
