@@ -16,6 +16,7 @@ export const useDatasetStore = defineStore('dataset', () => {
     const items = ref(loadDraft())
     const errors = ref([])
     const datasetId = ref(null)
+    const version = ref(null)
     const savedName = ref('')
     const cleansing = ref([])
     const issues = ref([])
@@ -130,7 +131,7 @@ export const useDatasetStore = defineStore('dataset', () => {
         busy.value ? 'checking' : !validated.value ? 'empty' : dirty.value ? 'pending' : errorCount.value ? 'error' : 'passed')
 
     return {
-        items, errors, datasetId, version, cleansing, issues, validated, dirty, busy, sysError, draftMsg,
+        items, errors, datasetId, savedName, version, cleansing, issues, validated, dirty, busy, sysError, draftMsg,
         addFiles, setType, remove, clearErrors, setCell, addRow, removeRow, undo, canUndo, check, save,
         counts, missing, duplicates, loaded, ready, errorCount, warnCount, state,
     }
