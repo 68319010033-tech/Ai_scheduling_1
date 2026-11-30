@@ -132,7 +132,7 @@ export function createJobStore({ adapter, config, logger = console, spawnFn = sp
       const id = randomUUID();
       const now = Date.now();
       await adapter.set(jobPath(id), {
-        ownerId: userId, datasetId, datasetVersion, seed: usedSeed, rules: normalizedRules, status: 'queued',
+        ownerId: userId, datasetId, datasetVersion, seed: usedSeed, enabledRuleIds: enabled, status: 'queued',
         createdAt: now, updatedAt: now, startedAt: null, finishedAt: null,
         solver: null, scheduleId: null, diagnosis: [], error: null,
       });
@@ -205,7 +205,7 @@ if (state.cancelled) return finish(jobId, { status: 'cancelled' });
           const scheduleId = randomUUID();
           await adapter.set(`schedules/${scheduleId}`, {
             ownerId: job.ownerId, datasetId: job.datasetId, datasetVersion: job.datasetVersion,
-            rules: job.rules ?? {}, jobId, createdAt: Date.now(), events,
+            enabledRuleIds: job.enabledRuleIds ?? [], jobId, createdAt: Date.now(), events,
           });
           return await finish(jobId, { status: 'succeeded', solver, scheduleId });
         }
