@@ -57,6 +57,10 @@ export function createFirebaseAdapter(config) {
     async set(path, value) {
       await ref(path).set(clean(value));
     },
+    async setIfAbsent(path, value) {
+      const result = await ref(path).transaction(current => current === null ? value : undefined);
+      return result.committed;
+    },
     async update(path, partial) {
       const r = ref(path);
       if (!(await r.get()).exists()) throw new Error(`ไม่พบ ${path} ให้ update`);
