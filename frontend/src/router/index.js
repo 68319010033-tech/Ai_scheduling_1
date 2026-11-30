@@ -11,6 +11,7 @@ const router = createRouter({
     { path: '/', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
     { path: '/upload', name: 'upload', component: () => import('../views/UploadView.vue') },
     { path: '/validate', name: 'validate', component: () => import('../views/ValidateView.vue') },
+    { path: '/timetable', name: 'timetable', component: () => import('../views/TimetableView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
