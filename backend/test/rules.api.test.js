@@ -76,6 +76,11 @@ test('เปิดครบทั้ง 5 เงื่อนไขบนชุ�
     const job = await waitDone(app, cookie, jobId);
     assert.equal(job.status, 'succeeded', JSON.stringify(job));
     assert.ok(['OPTIMAL', 'FEASIBLE'].includes(job.solver.status));
+    for (const path of [`jobs/${jobId}`, `schedules/${job.scheduleId}`]) {
+      const stored = await app.adapter.get(path);
+      assert.deepEqual(stored.enabledRuleIds, Object.keys(allRules));
+      assert.equal(stored.rules, undefined); // Firebase rejects dotted rule IDs as object keys.
+    }
 
     const v = await (await fetch(`${app.base}/schedules/${job.scheduleId}/validate`, {
       method: 'POST', headers: H(cookie), body: '{}',

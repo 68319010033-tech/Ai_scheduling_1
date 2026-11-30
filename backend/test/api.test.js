@@ -129,7 +129,16 @@ test('export ต้องระบุ format=csv|report', async () => {
 test('/auth/me และ /auth/logout ต้องล็อกอิน · /auth/login ไม่ต้อง', async () => {
   await expectErr(await fetch(t.base + '/auth/me'), 401, 'UNAUTHENTICATED');
   await expectErr(await post('/auth/logout'), 401, 'UNAUTHENTICATED');
-  await expectErr(await post('/auth/register'), 501, 'NOT_IMPLEMENTED');
+  await expectErr(await post('/auth/register'), 400, 'SCHEMA_INVALID');
+});
+
+test('registration accepts one account per email and permits password login', async () => {
+  const body = json({ name: 'QA', email: 'new@test.com', password: 'password123', role: 'admin' });
+  const responses = await Promise.all([post('/auth/register', { body }), post('/auth/register', { body })]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [201, 400]);
+  const login = await post('/auth/login', { body });
+  assert.equal(login.status, 200);
+  assert.equal((await login.json()).user.role, 'user');
 });
 
 const cookiesFrom = (res) => res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
@@ -186,5 +195,5 @@ test('refresh หมุน token · ใช้ refresh เก่าซ้ำ → 
 
 test('GET /auth/config บอกว่าเปิดอะไรบ้าง', async () => {
   const b = await (await fetch(t.base + '/auth/config')).json();
-  assert.deepEqual(b, { passwordLogin: true, selfRegister: false, otp: false, google: false });
+  assert.deepEqual(b, { passwordLogin: true, selfRegister: true, otp: false, google: false });
 });

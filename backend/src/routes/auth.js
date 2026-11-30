@@ -4,7 +4,7 @@ import { AppError } from '../errors.js';
 import { setAuthCookies, clearAuthCookies, REFRESH_COOKIE } from '../lib/cookies.js';
 import { signAccessToken } from '../lib/tokens.js';
 import { startSession, rotateRefresh, revokeSession } from '../lib/sessions.js';
-import { findUserByEmail, normalizeEmail, publicUser, DUMMY_HASH } from '../lib/users.js';
+import { createUser, findUserByEmail, normalizeEmail, publicUser, DUMMY_HASH } from '../lib/users.js';
 import { notImplemented as ni } from './stub.js';
 
 // นับเฉพาะครั้งที่ล้มเหลว · เก็บในหน่วยความจำ (รีสตาร์ตแล้วรีเซ็ต)
@@ -58,7 +58,7 @@ export function authRoutes({ auth, config, adapter }) {
 
   // บอกหน้าเว็บว่าเปิดฟีเจอร์ไหนบ้าง (รูปแบบนี้เป็นข้อเสนอ)
   r.get('/config', (req, res) =>
-    res.json({ passwordLogin: true, selfRegister: false, otp: false, google: false }),
+    res.json({ passwordLogin: true, selfRegister: true, otp: false, google: false }),
   );
 
   r.post('/login', async (req, res) => {
@@ -74,7 +74,7 @@ export function authRoutes({ auth, config, adapter }) {
     const user = await findUserByEmail(adapter, email);
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     // ข้อความเดียวกันทุกกรณี ไม่บอกว่ามีบัญชีหรือไม่
-    if (!user || !ok || !user.verified) {
+    if (!user || !ok || (!user.verified && !user.selfRegistered)) {
       byIp.fail(ipKey);
       byEmail.fail(email);
       throw new AppError('UNAUTHENTICATED', 'อีเมลหรือรหัสผ่านไม่ถูกต้อง');
@@ -110,8 +110,14 @@ export function authRoutes({ auth, config, adapter }) {
     res.json({ ok: true });
   });
 
-  // ขั้นหลัง: สมัครเอง (ต้อง OTP อีเมล) / OTP / Google / ลืมรหัสผ่าน
-  r.post('/register', ni('auth/register'));
+  r.post('/register', async (req, res) => {
+    const { name, email, password } = req.body ?? {};
+    if (typeof name !== 'string' || !name.trim() || typeof email !== 'string') {
+      throw new AppError('SCHEMA_INVALID', 'กรุณากรอกชื่อและอีเมล');
+    }
+    await createUser(adapter, { name, email, password, selfRegistered: true });
+    res.status(201).json({ ok: true });
+  });
   r.post('/otp/request', ni('auth/otp/request'));
   r.post('/otp/verify', ni('auth/otp/verify'));
   r.post('/password/reset', ni('auth/password/reset'));

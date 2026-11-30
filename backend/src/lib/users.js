@@ -18,7 +18,7 @@ export async function findUserByEmail(adapter, email) {
 }
 
 // role เป็น 'user' เสมอ — ผู้ใช้เลือก admin เองไม่ได้
-export async function createUser(adapter, { email, password, name, verified = false }) {
+export async function createUser(adapter, { email, password, name, verified = false, selfRegistered = false }) {
   email = normalizeEmail(email);
   if (!isValidEmail(email)) throw new AppError('SCHEMA_INVALID', 'รูปแบบอีเมลไม่ถูกต้อง');
   if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
@@ -33,10 +33,14 @@ export async function createUser(adapter, { email, password, name, verified = fa
     name: String(name ?? '').trim().slice(0, 80),
     role: 'user',
     verified,
+    selfRegistered,
     passwordHash: await bcrypt.hash(password, 10),
     createdAt: Date.now(),
   });
-  await adapter.set(`emailIndex/${emailKey(email)}`, id);
+  if (!(await adapter.setIfAbsent(`emailIndex/${emailKey(email)}`, id))) {
+    await adapter.remove(`users/${id}`);
+    throw new AppError('SCHEMA_INVALID', 'อีเมลนี้มีบัญชีอยู่แล้ว', [{ code: 'EMAIL_TAKEN' }]);
+  }
   return id;
 }
 

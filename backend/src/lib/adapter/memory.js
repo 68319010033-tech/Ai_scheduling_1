@@ -29,6 +29,14 @@ export function createMemoryAdapter() {
       const parent = walk(parts.slice(0, -1), true);
       parent[parts.at(-1)] = structuredClone(value);
     },
+    async setIfAbsent(path, value) {
+      const parts = split(path);
+      const parent = walk(parts.slice(0, -1), true);
+      const key = parts.at(-1);
+      if (Object.hasOwn(parent, key)) return false;
+      parent[key] = structuredClone(value);
+      return true;
+    },
     async update(path, partial) {
       const parts = split(path);
       const cur = walk(parts);

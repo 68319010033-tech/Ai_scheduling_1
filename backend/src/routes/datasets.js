@@ -1,4 +1,5 @@
 import express from 'express';
+import { assertOwner } from '../lib/ownership.js';
 import { validateTableType } from '../middleware/params.js';
 import { AppError } from '../errors.js';
 import {
@@ -15,6 +16,20 @@ import {
 
 export function datasetRoutes({ adapter }) {
   const r = express.Router();
+
+  r.delete('/:id', async (req, res) => {
+    const path = `datasets/${req.params.id}`;
+    assertOwner(req, await adapter.get(path), 'ชุดข้อมูล');
+    // Existing schedules still use the dataset to validate and export.
+    await adapter.update(path, { saved: false, updatedAt: Date.now() });
+    res.sendStatus(204);
+  });
+
+  r.get('/:id', async (req, res) => {
+    const ds = assertOwner(req, await adapter.get(`datasets/${req.params.id}`), 'ชุดข้อมูล');
+    res.json({ datasetId: req.params.id, version: ds.version, name: ds.name, files: ds.raw,
+      issues: ds.issues ?? [], cleansing: ds.cleansing ?? [], decisions: ds.decisions ?? {} });
+  });
 
   // POST /datasets/import
   r.post('/import', async (req, res) => {

@@ -49,7 +49,8 @@ export function scheduleRoutes({ adapter }) {
     const s = await load(req);
     const ds = await adapter.get(`datasets/${s.datasetId}`);
     if (!ds) throw new AppError('NOT_FOUND', 'ไม่พบชุดข้อมูลของตารางนี้');
-    res.json(validateRows(eventsToRows(s.events), ds.tables, RULES_CONFIG, s.rules ?? {}, ds.decisions ?? {}));
+    const rules = s.rules ?? Object.fromEntries((s.enabledRuleIds ?? []).map(id => [id, true]));
+    res.json(validateRows(eventsToRows(s.events), ds.tables, RULES_CONFIG, rules, ds.decisions ?? {}));
   });
 
   // POST /schedules/:id/save — บันทึก + ตั้งชื่อตาราง
