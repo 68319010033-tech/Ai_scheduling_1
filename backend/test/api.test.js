@@ -51,10 +51,15 @@ test('GET ที่ต้อง auth ไม่ส่ง cookie → 401', async (
   await expectErr(await fetch(t.base + '/schedules'), 401, 'UNAUTHENTICATED');
 });
 
-test('ล็อกอินแล้วถึง handler → 501 NOT_IMPLEMENTED (โครงยังไม่มี logic)', async () => {
+test('ล็อกอินแล้วถึง handler — /solve-jobs body ว่าง → 400 · /rules ตอบ catalog', async () => {
   const { cookie } = await t.login();
-  await expectErr(await post('/solve-jobs', { cookie, headers: { 'Idempotency-Key': 'abcdefgh-1' } }), 501, 'NOT_IMPLEMENTED');
-  await expectErr(await fetch(t.base + '/rules', { headers: { Cookie: cookie } }), 501, 'NOT_IMPLEMENTED');
+  // solve-jobs ต้องมี datasetId+datasetVersion ที่ถูกต้อง → ส่งเปล่าได้ 400 SCHEMA_INVALID
+  await expectErr(await post('/solve-jobs', { cookie, headers: { 'Idempotency-Key': 'abcdefgh-1' } }), 400, 'SCHEMA_INVALID');
+  // /rules ต้อง return catalog array
+  const r = await fetch(t.base + '/rules', { headers: { Cookie: cookie } });
+  const b = await r.json();
+  assert.equal(r.status, 200);
+  assert.ok(Array.isArray(b));
 });
 
 test('token ปลอม / หมดอายุ / ลงนามผิดคีย์ → 401', async () => {
@@ -67,7 +72,8 @@ test('token ปลอม / หมดอายุ / ลงนามผิดค�
 
 test('session ถูกเพิกถอน (logout) → 401 ทันที', async () => {
   const { cookie, sid } = await t.login('u2');
-  await expectErr(await post('/solve-jobs', { cookie, headers: { 'Idempotency-Key': 'abcdefgh-2' } }), 501, 'NOT_IMPLEMENTED');
+  // ส่ง solve-jobs body ว่าง → 400 SCHEMA_INVALID (endpoint ทำงานจริงแล้ว)
+  await expectErr(await post('/solve-jobs', { cookie, headers: { 'Idempotency-Key': 'abcdefgh-2' } }), 400, 'SCHEMA_INVALID');
   await revokeSession(t.adapter, sid);
   await expectErr(await post('/datasets/import', { cookie }), 401, 'UNAUTHENTICATED');
 });
@@ -96,8 +102,11 @@ test(':type ต้องเป็นหนึ่งใน 7 ชนิด', async
   const put = (type) => fetch(`${t.base}/datasets/d1/tables/${type}`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie }, body: '{}',
   });
+  // type ผิด → 400 SCHEMA_INVALID จาก validateTableType middleware
   await expectErr(await put('offerings'), 400, 'SCHEMA_INVALID');
-  await expectErr(await put('timeslot'), 501, 'NOT_IMPLEMENTED');
+  // type ถูก แต่ dataset 'd1' ไม่มี → 404 NOT_FOUND
+  await expectErr(await put('timeslot'), 404, 'NOT_FOUND');
+  // cleaned/:type ผิด → 400
   await expectErr(await fetch(`${t.base}/datasets/d1/cleaned/nope`, { headers: { Cookie: cookie } }), 400, 'SCHEMA_INVALID');
 });
 
@@ -110,9 +119,11 @@ test('POST /solve-jobs ต้องมี Idempotency-Key', async () => {
 test('export ต้องระบุ format=csv|report', async () => {
   const { cookie } = await t.login();
   const get = (q) => fetch(`${t.base}/schedules/s1/export${q}`, { headers: { Cookie: cookie } });
+  // ไม่มี format → 400 SCHEMA_INVALID จาก validateExportFormat middleware
   await expectErr(await get(''), 400, 'SCHEMA_INVALID');
   await expectErr(await get('?format=pdf'), 400, 'SCHEMA_INVALID');
-  await expectErr(await get('?format=csv'), 501, 'NOT_IMPLEMENTED');
+  // format=csv แต่ schedule 's1' ไม่มี → 404 NOT_FOUND
+  await expectErr(await get('?format=csv'), 404, 'NOT_FOUND');
 });
 
 test('/auth/me และ /auth/logout ต้องล็อกอิน · /auth/login ไม่ต้อง', async () => {

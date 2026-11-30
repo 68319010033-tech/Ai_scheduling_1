@@ -1,20 +1,62 @@
 import express from 'express';
 import { validateTableType } from '../middleware/params.js';
-import { notImplemented as ni } from './stub.js';
-import { importDataset } from '../lib/datasets.js';
+import { AppError } from '../errors.js';
+import {
+  importDataset,
+  listDatasets,
+  saveDataset,
+  validateDataset,
+  updateTable,
+  saveDecisions,
+  getCleanedTable,
+  getCleaningLog,
+} from '../lib/datasets.js';
 
 export function datasetRoutes({ adapter }) {
   const r = express.Router();
+
+  // POST /datasets/import
   r.post('/import', async (req, res) => {
     const out = await importDataset({ adapter, userId: req.user.id, body: req.body });
     res.status(201).json(out);
   });
-  r.get('/', ni('datasets/list'));
-  r.post('/:id/validate', ni('datasets/validate'));
-  r.put('/:id/tables/:type', validateTableType, ni('datasets/tables'));
-  r.post('/:id/save', ni('datasets/save'));
-  r.get('/:id/cleaned/:type', validateTableType, ni('datasets/cleaned'));
-  r.get('/:id/cleaning-log', ni('datasets/cleaning-log'));
-  r.put('/:id/decisions', ni('datasets/decisions'));
+
+  // GET /datasets — รายการที่บันทึกไว้
+  r.get('/', async (req, res) => {
+    res.json(await listDatasets({ adapter, userId: req.user.id }));
+  });
+
+  // POST /datasets/:id/validate — ตรวจซ้ำหลังแก้
+  r.post('/:id/validate', async (req, res) => {
+    res.json(await validateDataset({ adapter, req, datasetId: req.params.id }));
+  });
+
+  // PUT /datasets/:id/tables/:type — แก้/เพิ่ม/ลบแถว
+  r.put('/:id/tables/:type', validateTableType, async (req, res) => {
+    res.json(await updateTable({ adapter, req, datasetId: req.params.id, type: req.params.type, body: req.body }));
+  });
+
+  // POST /datasets/:id/save — บันทึก + ตั้งชื่อ
+  r.post('/:id/save', async (req, res) => {
+    const { name } = req.body ?? {};
+    res.json(await saveDataset({ adapter, req, datasetId: req.params.id, name }));
+  });
+
+  // GET /datasets/:id/cleaned/:type — ดาวน์โหลดตารางที่ล้างแล้ว (JSON)
+  r.get('/:id/cleaned/:type', validateTableType, async (req, res) => {
+    const table = await getCleanedTable({ adapter, req, datasetId: req.params.id, type: req.params.type });
+    res.json(table);
+  });
+
+  // GET /datasets/:id/cleaning-log
+  r.get('/:id/cleaning-log', async (req, res) => {
+    res.json(await getCleaningLog({ adapter, req, datasetId: req.params.id }));
+  });
+
+  // PUT /datasets/:id/decisions — เรียนร่วม + จับคู่ advisor
+  r.put('/:id/decisions', async (req, res) => {
+    res.json(await saveDecisions({ adapter, req, datasetId: req.params.id, body: req.body }));
+  });
+
   return r;
 }

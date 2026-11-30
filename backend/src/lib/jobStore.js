@@ -5,10 +5,13 @@ import { AppError } from '../errors.js';
 import { assertOwner } from './ownership.js';
 import { buildEvents } from './link/index.js';
 import { RULES_CONFIG } from '../rules.config.js';
+import { RULE_CATALOG } from '../routes/rules.js';
+
+const SUPPORTED_RULES = new Set(RULE_CATALOG.filter((r) => r.status === 'ready').map((r) => r.id));
 
 // jobStore: คิว + รัน solver (Python child process) + เก็บสถานะ job/ตาราง ลง adapter
 // สถานะ job (queued|running|succeeded|failed|cancelled) แยกจากสถานะ CP-SAT (job.solver.status) เสมอ
-const WORKER = fileURLToPath(new URL('../../../worker/solve.py', import.meta.url));
+const WORKER = fileURLToPath(new URL('../../worker/solve.py', import.meta.url));
 const MAX_OUT = 20 * 1024 * 1024;
 const GRACE_SEC = 15; // เผื่อเวลา start python/โหลด OR-Tools นอกเหนือ timeLimit ของ solver
 
@@ -31,37 +34,85 @@ export function createJobStore({ adapter, config, logger = console, spawnFn = sp
   }
 
   // ตรวจและสร้าง payload ให้ worker — ผิด = error ก่อนเข้าคิว (ไม่สร้าง job)
-  function buildPayload(ds, { seed }) {
+  function buildPayload(ds, { seed, rules = {} }) {
     const blocking = (ds.issues ?? []).filter((i) => i.severity === 'block');
     if (blocking.length) {
       throw new AppError('POLICY_UNRESOLVED', 'ข้อมูลยังมีข้อผิดพลาดที่ต้องแก้ก่อนจัดตาราง',
         blocking.slice(0, 10).map((i) => ({ code: i.code, file: i.file, row: i.row, message: i.message })));
     }
     const tables = ds.tables;
-    const { events, problems } = buildEvents(tables, { shared: ds.decisions?.shared ?? {} });
+    const useShared = rules['class.shared_groups'] === true;
+    const { events, problems } = buildEvents(tables, { shared: useShared ? (ds.decisions?.shared ?? {}) : {} });
     const probs = problems.filter((p) => p.severity === 'block');
     if (probs.length) {
       throw new AppError('POLICY_UNRESOLVED', 'ยังมีเรื่องที่ต้องตัดสินใจหรือแก้ข้อมูลก่อนจัดตาราง',
         probs.slice(0, 10).map((p) => ({ code: p.code, subject_id: p.subject_id, group_ids: p.group_ids, message: p.message })));
     }
+
+    // ถ้าเปิด class.homeroom → สร้าง event homeroom ให้ทุกกลุ่มจาก advisorMap (หรือตรง teacher_name เป๊ะ)
+    if (rules['class.homeroom'] === true) {
+      const teachers = toObjects(tables.teacher);
+      const teacherIds = new Set(teachers.map((t) => t.teacher_id));
+      const byExactName = new Map(teachers.map((t) => [t.teacher_name, t.teacher_id]));
+      const advisorMap = ds.decisions?.advisorMap ?? {};
+      const unresolved = [];
+
+      for (const g of toObjects(tables.student_group)) {
+        const mapped = advisorMap[g.group_id];
+        let candIds = [];
+        if (Array.isArray(mapped)) candIds = mapped.filter((id) => teacherIds.has(id));
+        else if (typeof mapped === 'string' && teacherIds.has(mapped)) candIds = [mapped];
+        else if (g.advisor && byExactName.has(g.advisor.trim())) candIds = [byExactName.get(g.advisor.trim())];
+
+        if (!candIds.length) {
+          unresolved.push({ code: 'ADVISOR_UNRESOLVED', group_id: g.group_id, advisor: g.advisor ?? '', message: `กลุ่ม ${g.group_id} ยังไม่ได้จับคู่ครูที่ปรึกษาสำหรับ Homeroom` });
+        } else {
+          events.push({
+            eventId: `${RULES_CONFIG.homeroom.subjectId}:${g.group_id}`,
+            subject_id: RULES_CONFIG.homeroom.subjectId,
+            group_ids: [g.group_id],
+            theory: 0,
+            practice: 0,
+            periods: RULES_CONFIG.homeroom.periods,
+            teacher_ids: candIds,
+            isActivity: false,
+            isHomeroom: true,
+            shared: false,
+          });
+        }
+      }
+      if (unresolved.length) {
+        throw new AppError('POLICY_UNRESOLVED', 'ยังไม่ได้จับคู่ครูที่ปรึกษาสำหรับ Homeroom', unresolved.slice(0, 10));
+      }
+    }
+
     return {
       events,
       timeslots: toObjects(tables.timeslot),
       rooms: toObjects(tables.room),
       teachers: toObjects(tables.teacher),
       config: RULES_CONFIG.base,
+      rules,
+      ruleConfig: {
+        roomType: RULES_CONFIG.roomType,
+        leaderMeeting: RULES_CONFIG.leaderMeeting,
+        homeroom: RULES_CONFIG.homeroom,
+        activity: RULES_CONFIG.activity,
+      },
       params: { timeLimit: config.solveTimeLimitSec, seed, workers: config.solveWorkers },
     };
   }
 
-  async function submit({ userId, key, datasetId, datasetVersion, rules, seed }) {
+  async function submit({ userId, key, datasetId, datasetVersion, rules = {}, seed }) {
     const enabled = Object.entries(rules).filter(([, on]) => on === true).map(([id]) => id);
-    if (enabled.length) {
-      // ห้ามซ่อนเงียบๆ: เงื่อนไขสวิตช์ยังไม่ถูกสร้างในโมเดล — ปฏิเสธชัดเจนแทนที่จะจัดโดยไม่ใช้
+    const unsupported = enabled.filter((id) => !SUPPORTED_RULES.has(id));
+    if (unsupported.length) {
+      // ห้ามซ่อนเงียบๆ: ปฏิเสธเงื่อนไขที่ยังไม่รองรับชัดเจน
       throw new AppError('SCHEMA_INVALID', 'เงื่อนไขที่เลือกยังไม่รองรับในเวอร์ชันนี้',
-        enabled.map((id) => ({ rule: id, status: 'unsupported' })));
+        unsupported.map((id) => ({ rule: id, status: 'unsupported' })));
     }
-    const fingerprint = sha(JSON.stringify({ datasetId, datasetVersion, rules, seed }));
+    const normalizedRules = Object.fromEntries(enabled.map((id) => [id, true]));
+    const fingerprint = sha(JSON.stringify({ datasetId, datasetVersion, rules: normalizedRules, seed }));
     const idemPath = `idempotency/${userId}_${sha(key)}`;
     if (inflight.has(idemPath)) return inflight.get(idemPath);
     const p = (async () => {
@@ -73,7 +124,7 @@ export function createJobStore({ adapter, config, logger = console, spawnFn = sp
       const ds = await loadDataset(userId, datasetId);
       if (ds.version !== datasetVersion) throw new AppError('VERSION_CONFLICT', 'ชุดข้อมูลถูกแก้ไขแล้ว กรุณาโหลดเวอร์ชันล่าสุด');
       const usedSeed = Number.isInteger(seed) ? seed : 1;
-      const payload = buildPayload(ds, { seed: usedSeed });
+      const payload = buildPayload(ds, { seed: usedSeed, rules: normalizedRules });
       // เช็กคิวแบบ synchronous หลัง await ทั้งหมด — กันแซงกัน
       if (running.size >= config.maxRunningJobs && queue.length >= config.maxQueuedJobs) {
         throw new AppError('QUEUE_FULL', 'ขณะนี้มีงานจัดตารางเต็มคิว กรุณารอสักครู่แล้วลองใหม่');
@@ -81,7 +132,7 @@ export function createJobStore({ adapter, config, logger = console, spawnFn = sp
       const id = randomUUID();
       const now = Date.now();
       await adapter.set(jobPath(id), {
-        ownerId: userId, datasetId, datasetVersion, seed: usedSeed, rules: {}, status: 'queued',
+        ownerId: userId, datasetId, datasetVersion, seed: usedSeed, rules: normalizedRules, status: 'queued',
         createdAt: now, updatedAt: now, startedAt: null, finishedAt: null,
         solver: null, scheduleId: null, diagnosis: [], error: null,
       });
@@ -149,18 +200,18 @@ if (state.cancelled) return finish(jobId, { status: 'cancelled' });
           logger.error?.('solver exit', exitCode, err.slice(0, 500));
           return await finish(jobId, { status: 'failed', error: { code: 'SOLVER_FAILED', message: 'ตัวจัดตารางผิดพลาด ลองอีกครั้ง' } });
         }
-        const { events, reason, ...solver } = res;
+        const { events, reason, diagnosis, ...solver } = res;
         if (events) {
           const scheduleId = randomUUID();
           await adapter.set(`schedules/${scheduleId}`, {
-            ownerId: job.ownerId, datasetId: job.datasetId, datasetVersion: job.datasetVersion, jobId, createdAt: Date.now(), events,
+            ownerId: job.ownerId, datasetId: job.datasetId, datasetVersion: job.datasetVersion,
+            rules: job.rules ?? {}, jobId, createdAt: Date.now(), events,
           });
           return await finish(jobId, { status: 'succeeded', solver, scheduleId });
         }
         const infeasible = solver.status === 'INFEASIBLE';
-        // diagnose() ยังไม่ทำ → diagnosis ว่าง ไม่เดาเหตุผลเอง
         return await finish(jobId, {
-          status: 'failed', solver,
+          status: 'failed', solver, diagnosis: Array.isArray(diagnosis) ? diagnosis : [],
           error: { code: 'SOLVER_FAILED', message: infeasible ? 'ไม่พบตารางที่ผ่านทุกเงื่อนไข' : solver.status === 'MODEL_INVALID' ? (reason ?? 'ข้อมูลไม่ครบสำหรับจัดตาราง') : 'ไม่พบคำตอบภายในเวลาที่กำหนด ลองอีกครั้ง' },
         });
       } catch (e) {
