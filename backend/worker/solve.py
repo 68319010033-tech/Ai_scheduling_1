@@ -52,6 +52,15 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
     act_day = act_cfg.get("day", "Wed")
     act_periods = {int(p) for p in act_cfg.get("periods", [8, 9])}
 
+    # คำนวณคาบรวมต่อกลุ่ม: กลุ่มที่มีคาบรวม <= จำนวนช่องถึงคาบ 10 จะล็อกให้อยู่ไม่เกินคาบ 10 ทันที
+    max_pref_period = int(cfg.get("maxPreferredPeriod", 10))
+    pref_usable = [s for s in usable if int(s["period"]) <= max_pref_period]
+    group_total = defaultdict(int)
+    for e in events:
+        for g in e["group_ids"]:
+            group_total[g] += e["periods"]
+    overflow_groups = {g for g, tot in group_total.items() if tot > len(pref_usable)}
+
     m = cp_model.CpModel()
 
     # สร้างตัวแปร v[eid, sid] (และ v_th, v_pr เมื่อเปิด room.type_match)
@@ -69,8 +78,10 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
         # กำหนดช่องเวลาที่อนุญาตสำหรับ event นี้
         if use_activity_lock and e.get("isActivity"):
             allowed = [s for s in usable if s["day"] == act_day and int(s["period"]) in act_periods]
-        else:
+        elif all(g in overflow_groups for g in e["group_ids"]):
             allowed = usable
+        else:
+            allowed = pref_usable
 
         # ถ้ามีครูคนเดียวและเป็น Leader + เปิด leader_meeting → ตัดช่องประชุมออก
         if use_leader_meeting and len(cands) == 1 and cands[0] in leader_ids:
@@ -200,6 +211,9 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
             if len(r_vars) > len(all_rooms):
                 m.Add(sum(r_vars) <= len(all_rooms))
 
+    # Soft Constraints (ทำใน Step 2 หลังหาคำตอบที่ผ่านทุก Hard Constraint ได้แล้ว):
+    # 1) พยายามไม่เกินคาบ maxPreferredPeriod (ค่าเริ่มต้น 10) — โทษสูงมาก เพื่อไม่ให้ลงคาบ 11-12 เว้นแต่จำเป็นจริงๆ
+    # 2) คาบว่างต่อกัน (ลดจำนวนช่วงเรียนที่ขาดตอนในแต่ละวันของแต่ละกลุ่ม) + เรียนช่วงเช้า/ต้นวันก่อน
     build = time.perf_counter() - t0
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = time_limit
@@ -210,10 +224,64 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
     st = solver.Solve(m)
     search = time.perf_counter() - t1
     name = solver.StatusName(st)
+    if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return {"status": name, "buildSeconds": round(build, 3), "searchSeconds": round(search, 3),
+                "seed": seed, "workers": workers}
+
+    # Step 2: ใช้ผลจาก Step 1 เป็น hint แล้ว optimize soft constraints (จำกัดเวลา polish <= 4 วินาที)
+    polish_limit = min(4.0, max(1.0, time_limit - search))
+    all_vars = list(v.values()) + list(y.values())
+    if use_room_type:
+        all_vars += list(v_th.values()) + list(v_pr.values())
+    for var in dict.fromkeys(all_vars):
+        m.AddHint(var, solver.Value(var))
+
+    obj_terms = []
+    for g, eids in by_group.items():
+        for d in days:
+            d_slots = day_slots[d]
+            if not d_slots:
+                continue
+            busy_vars = []
+            for s in d_slots:
+                sid = s["timeslot_id"]
+                p = int(s["period"])
+                g_vars = [v[i, sid] for i in eids if (i, sid) in v]
+                if not g_vars:
+                    busy_vars.append(None)
+                    continue
+                b_gs = sum(g_vars)
+                busy_vars.append(b_gs)
+                if p > max_pref_period:
+                    obj_terms.append(1000 * b_gs)
+                else:
+                    obj_terms.append(p * b_gs)
+            for k, b_gs in enumerate(busy_vars):
+                if b_gs is None:
+                    continue
+                brk = m.NewBoolVar(f"brk_{g}_{d}_{k}")
+                prev_b = busy_vars[k - 1] if k > 0 else None
+                if prev_b is not None:
+                    m.Add(b_gs - prev_b <= brk)
+                else:
+                    m.Add(b_gs <= brk)
+                obj_terms.append(50 * brk)
+    if obj_terms:
+        m.Minimize(sum(obj_terms))
+        opt_solver = cp_model.CpSolver()
+        opt_solver.parameters.max_time_in_seconds = polish_limit
+        opt_solver.parameters.random_seed = seed
+        opt_solver.parameters.num_workers = workers
+        opt_solver.parameters.interleave_search = True
+        t2 = time.perf_counter()
+        st2 = opt_solver.Solve(m)
+        search += time.perf_counter() - t2
+        if st2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            solver = opt_solver
+            name = opt_solver.StatusName(st2)
+
     out = {"status": name, "buildSeconds": round(build, 3), "searchSeconds": round(search, 3),
            "seed": seed, "workers": workers}
-    if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return out
 
     teacher_of = {e["eventId"]: next(t for t in e["teacher_ids"] if solver.Value(y[e["eventId"], t])) for e in events}
 
@@ -240,41 +308,66 @@ def solve(data, time_limit=30.0, seed=1, workers=8):
                 else:
                     placed_any[sid].append(e)
 
+    def _assign_sticky_rooms(event_list, room_pool, prev_room_map):
+        used = set()
+        assigned = {}
+        for e in event_list:
+            eid = e["eventId"]
+            pr = prev_room_map.get(eid)
+            if pr and pr in room_pool and pr not in used:
+                assigned[eid] = pr
+                used.add(pr)
+        free = [r for r in room_pool if r not in used]
+        for e in event_list:
+            eid = e["eventId"]
+            if eid not in assigned:
+                room = free.pop(0)
+                assigned[eid] = room
+                used.add(room)
+        return assigned
+
     out_events = []
-    for s in usable:
-        sid = s["timeslot_id"]
-        if use_room_type:
-            for e, room in zip(placed_th[sid], theory_rooms):
+    for d in days:
+        prev_th = {}
+        prev_pr = {}
+        prev_any = {}
+        for s in day_slots[d]:
+            sid = s["timeslot_id"]
+            if use_room_type:
+                prev_th = _assign_sticky_rooms(placed_th[sid], theory_rooms, prev_th)
+                for e in placed_th[sid]:
+                    k = slot_of[e["eventId"]].index(sid)
+                    out_events.append({
+                        "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": "theory",
+                        "teacher_id": teacher_of[e["eventId"]], "room_id": prev_th[e["eventId"]],
+                        "timeslot_id": sid, "group_ids": e["group_ids"],
+                    })
+                prev_pr = _assign_sticky_rooms(placed_pr[sid], lab_rooms, prev_pr)
+                for e in placed_pr[sid]:
+                    k = slot_of[e["eventId"]].index(sid)
+                    out_events.append({
+                        "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": "practice",
+                        "teacher_id": teacher_of[e["eventId"]], "room_id": prev_pr[e["eventId"]],
+                        "timeslot_id": sid, "group_ids": e["group_ids"],
+                    })
+            else:
+                prev_any = _assign_sticky_rooms(placed_any[sid], all_rooms, prev_any)
+                for e in placed_any[sid]:
+                    k = slot_of[e["eventId"]].index(sid)
+                    kind = "theory" if k < e["theory"] else "practice"
+                    out_events.append({
+                        "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": kind,
+                        "teacher_id": teacher_of[e["eventId"]], "room_id": prev_any[e["eventId"]],
+                        "timeslot_id": sid, "group_ids": e["group_ids"],
+                    })
+            for e in placed_noroom[sid]:
                 k = slot_of[e["eventId"]].index(sid)
-                out_events.append({
-                    "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": "theory",
-                    "teacher_id": teacher_of[e["eventId"]], "room_id": room,
-                    "timeslot_id": sid, "group_ids": e["group_ids"],
-                })
-            for e, room in zip(placed_pr[sid], lab_rooms):
-                k = slot_of[e["eventId"]].index(sid)
-                out_events.append({
-                    "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": "practice",
-                    "teacher_id": teacher_of[e["eventId"]], "room_id": room,
-                    "timeslot_id": sid, "group_ids": e["group_ids"],
-                })
-        else:
-            for e, room in zip(placed_any[sid], all_rooms):
-                k = slot_of[e["eventId"]].index(sid)
-                kind = "theory" if k < e["theory"] else "practice"
+                kind = "homeroom" if e.get("isHomeroom") else "activity"
                 out_events.append({
                     "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": kind,
-                    "teacher_id": teacher_of[e["eventId"]], "room_id": room,
+                    "teacher_id": teacher_of[e["eventId"]], "room_id": None,
                     "timeslot_id": sid, "group_ids": e["group_ids"],
                 })
-        for e in placed_noroom[sid]:
-            k = slot_of[e["eventId"]].index(sid)
-            kind = "homeroom" if e.get("isHomeroom") else "activity"
-            out_events.append({
-                "eventId": f"{e['eventId']}#{k + 1}", "subject_id": e["subject_id"], "kind": kind,
-                "teacher_id": teacher_of[e["eventId"]], "room_id": None,
-                "timeslot_id": sid, "group_ids": e["group_ids"],
-            })
 
     out_events.sort(key=lambda x: (int(x["timeslot_id"]), x["eventId"]))
     out["events"] = out_events
