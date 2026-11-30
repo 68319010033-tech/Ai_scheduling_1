@@ -85,7 +85,7 @@ test('เปิดครบทั้ง 5 เงื่อนไขบนชุ�
     const v = await (await fetch(`${app.base}/schedules/${job.scheduleId}/validate`, {
       method: 'POST', headers: H(cookie), body: '{}',
     })).json();
-    assert.equal(v.rules.length, 13);
+    assert.equal(v.rules.length, 14);
     assert.equal(v.valid, true, JSON.stringify(v.rules.filter((r) => !r.pass)));
 
     // output.csv ต้องมี 262 + 8 (homeroom 8 กลุ่ม) = 270 แถว

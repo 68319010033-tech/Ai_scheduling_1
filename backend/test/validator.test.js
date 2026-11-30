@@ -40,6 +40,7 @@ test('ทุกเงื่อนไขมีคู่ ผ่าน/ไม่ผ
     ['base.teacher_clash', (rows) => { rows[2].teacher_id = 'T1'; }], // T1 สอน S2(R1) กับ S1(R2) พร้อมกันช่อง 3
     ['base.room_clash', (rows) => { rows[3].room_id = 'R1'; }],
     ['base.teacher_subject', (rows) => { rows[0].teacher_id = 'T2'; rows[1].teacher_id = 'T2'; }], // T2 ไม่ได้สอน S1
+    ['base.consecutive_block', (rows) => { rows[1].timeslot_id = '4'; }], // G1 S1 คาบ 1 กับ 4 ไม่ติดกัน
   ];
   for (const [id, mutate] of cases) {
     const rows = good();

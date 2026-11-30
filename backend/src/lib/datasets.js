@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { checkImportBody, cleanseDataset, TABLE_SPECS } from './cleanse/index.js';
+import { findSharedCandidates } from './link/index.js';
 import { AppError } from '../errors.js';
 import { FILE_TYPES } from '../constants.js';
 import { assertOwner } from './ownership.js';
@@ -107,14 +108,88 @@ export async function updateTable({ adapter, req, datasetId, type, body }) {
   return { datasetId, version: newVersion, type, counts, issues: issues.filter((i) => i.file === type) };
 }
 
+// ช่วยแนะนำครูที่ปรึกษาเบื้องต้น (ไม่บันทึกอัตโนมัติ — ให้หน้าเว็บแสดงเป็นตัวเลือกให้ผู้ใช้ยืนยัน)
+const toObjects = (t) => (t?.rows ?? []).map((r) => Object.fromEntries(t.columns.map((c, i) => [c, r[i]])));
+const stripTitle = (s) => String(s ?? '').replace(/^(นางสาว|นาง|นาย|ครู)\s*/g, '').trim();
+
+function buildHomeroomOptions(ds) {
+  const teachers = toObjects(ds.tables?.teacher);
+  const groups = toObjects(ds.tables?.student_group);
+  const advisorMap = ds.decisions?.advisorMap ?? {};
+
+  return {
+    groups: groups.map((g) => {
+      const raw = String(g.advisor ?? '').trim();
+      const saved = advisorMap[g.group_id];
+      const selectedTeacherIds = Array.isArray(saved) ? saved : (typeof saved === 'string' && saved ? [saved] : []);
+      const parts = raw.split(/[/,]/).map((p) => stripTitle(p).split(/\s+/)[0]).filter(Boolean);
+      const suggestedTeacherIds = teachers
+        .filter((t) => {
+          const tFirst = stripTitle(t.teacher_name).split(/\s+/)[0];
+          return parts.some((p) => p && (p === tFirst || raw.includes(stripTitle(t.teacher_name))));
+        })
+        .map((t) => t.teacher_id);
+      return {
+        group_id: g.group_id,
+        group_name: g.group_name,
+        advisorRaw: raw,
+        selectedTeacherIds,
+        suggestedTeacherIds,
+      };
+    }),
+    teachers: teachers.map((t) => ({ teacher_id: t.teacher_id, teacher_name: t.teacher_name, role: t.role })),
+  };
+}
+
+// GET /datasets/:id — ข้อมูลชุดข้อมูล + ตัวเลือกเรียนร่วม + ตัวเลือกครูที่ปรึกษา Homeroom
+export async function getDatasetDetail({ adapter, req, datasetId }) {
+  const ds = assertOwner(req, await adapter.get(`datasets/${datasetId}`), 'ชุดข้อมูล');
+  const hasAllTables = FILE_TYPES.every((t) => ds.tables?.[t]);
+  return {
+    datasetId,
+    name: ds.name ?? null,
+    version: ds.version ?? 1,
+    saved: Boolean(ds.saved),
+    counts: ds.counts ?? {},
+    issues: ds.issues ?? [],
+    decisions: {
+      shared: ds.decisions?.shared ?? {},
+      advisorMap: ds.decisions?.advisorMap ?? {},
+    },
+    sharedCandidates: hasAllTables ? findSharedCandidates(ds.tables) : [],
+    homeroomOptions: buildHomeroomOptions(ds),
+  };
+}
+
 // PUT /datasets/:id/decisions — บันทึก shared/advisor decisions
-// body: { datasetVersion, shared: { [subject_id]: string[][] }, advisorMap: { [group_id]: string } }
+// body: { datasetVersion, shared: { [subject_id]: string[][] }, advisorMap: { [group_id]: string | string[] } }
 export async function saveDecisions({ adapter, req, datasetId, body }) {
   const ds = assertOwner(req, await adapter.get(`datasets/${datasetId}`), 'ชุดข้อมูล');
   const { datasetVersion, shared, advisorMap } = body ?? {};
   if (!Number.isInteger(datasetVersion) || datasetVersion !== ds.version) {
     throw new AppError('VERSION_CONFLICT', `เวอร์ชันข้อมูลไม่ตรง (ส่ง ${datasetVersion} แต่ปัจจุบัน ${ds.version})`);
   }
+
+  // ตรวจความถูกต้องของ advisorMap (group_id และ teacher_id ต้องมีอยู่จริงในชุดข้อมูล)
+  if (advisorMap !== undefined) {
+    if (advisorMap === null || typeof advisorMap !== 'object' || Array.isArray(advisorMap)) {
+      throw new AppError('SCHEMA_INVALID', 'advisorMap ต้องเป็นออบเจ็กต์ { group_id: teacher_id | teacher_id[] }');
+    }
+    const knownGroups = new Set(toObjects(ds.tables?.student_group).map((g) => g.group_id));
+    const knownTeachers = new Set(toObjects(ds.tables?.teacher).map((t) => t.teacher_id));
+    for (const [gid, val] of Object.entries(advisorMap)) {
+      if (!knownGroups.has(gid)) {
+        throw new AppError('UNKNOWN_REFERENCE', `ไม่พบกลุ่ม ${gid} ในข้อมูล`, [{ group_id: gid }]);
+      }
+      const tids = Array.isArray(val) ? val : (typeof val === 'string' && val ? [val] : []);
+      for (const tid of tids) {
+        if (!knownTeachers.has(tid)) {
+          throw new AppError('UNKNOWN_REFERENCE', `ไม่พบครู ${tid} ในข้อมูล`, [{ group_id: gid, teacher_id: tid }]);
+        }
+      }
+    }
+  }
+
   const decisions = { shared: shared ?? {}, advisorMap: advisorMap ?? {} };
   await adapter.update(`datasets/${datasetId}`, { decisions, updatedAt: Date.now() });
   return { datasetId, version: ds.version, decisions };
