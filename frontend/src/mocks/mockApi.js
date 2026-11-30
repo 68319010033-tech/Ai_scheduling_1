@@ -60,13 +60,19 @@ export async function handle(method, path, body) {
     if (route === 'POST /solve-jobs') {
         if (jobs.__full) throw new ApiError('QUEUE_FULL', 429)
         const jobId = 'j' + Date.now()
-        jobs[jobId] = { t0: Date.now(), infeasible: body?.datasetId === 'infeasible' }
+        jobs[jobId] = { t0: Date.now(), infeasible: body?.rules?.joint_class === false }
         return { jobId, status: 'queued' }
+    }
+    if (/^POST \/solve-jobs\/\w+\/cancel$/.test(route)) {
+        const j = jobs[path.split('/')[2]]
+        if (j) j.cancelled = true
+        return null
     }
     const job = path.match(/^\/solve-jobs\/(\w+)$/)
     if (method === 'GET' && job) {
         const j = jobs[job[1]]
         if (!j) throw new ApiError('NOT_FOUND', 404)
+        if (j.cancelled) return { elapsedSeconds: 0, solver: { status: 'UNKNOWN' }, status: 'cancelled' }
         const s = (Date.now() - j.t0) / 1000
         const base = { elapsedSeconds: Math.round(s), solver: { status: 'UNKNOWN' } }
         if (s < 1) return { ...base, status: 'queued' }
